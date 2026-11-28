@@ -11,25 +11,25 @@ const SCRIPT_NAME: &str = "portproxy-setup.ps1";
 
 /// One host loopback port forwarded to a VM port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Forward {
+pub(in crate::release::linux_vm) struct Forward {
     listen_port: u16,
     connect_port: u16,
 }
 
 /// The host-to-VM Chrome `DevTools` forward.
-pub(super) const CDP: Forward = Forward {
+pub(in crate::release::linux_vm) const CDP: Forward = Forward {
     listen_port: HOST_CDP_PORT,
     connect_port: VM_SOCAT_PORT,
 };
 
 /// The host-to-VM VNC forward.
-pub(super) const VNC: Forward = Forward {
+pub(in crate::release::linux_vm) const VNC: Forward = Forward {
     listen_port: VNC_PORT,
     connect_port: VNC_PORT,
 };
 
 /// The table `netsh` prints for the current IPv4 proxies.
-pub(super) async fn show() -> Result<String, ReleaseError> {
+pub(in crate::release::linux_vm) async fn show() -> Result<String, ReleaseError> {
     let output = Invocation::new("netsh")
         .args(["interface", "portproxy", "show", "v4tov4"])
         .capture()
@@ -38,7 +38,11 @@ pub(super) async fn show() -> Result<String, ReleaseError> {
 }
 
 /// Whether the table already sends `forward` to `address`.
-pub(super) fn is_forwarded(table: &str, address: &str, forward: Forward) -> bool {
+pub(in crate::release::linux_vm) fn is_forwarded(
+    table: &str,
+    address: &str,
+    forward: Forward,
+) -> bool {
     let port = forward.connect_port.to_string();
     table.lines().any(|line| {
         let columns: Vec<&str> = line.split_whitespace().collect();
@@ -70,7 +74,10 @@ fn elevation_command(script: &Path) -> String {
 }
 
 /// Replaces the proxies of `forwards` with ones pointing at `address`, through one elevated script.
-pub(super) async fn apply(address: &str, forwards: &[Forward]) -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn apply(
+    address: &str,
+    forwards: &[Forward],
+) -> Result<(), ReleaseError> {
     let script = std::env::temp_dir().join(SCRIPT_NAME);
     tokio::fs::write(&script, script_lines(address, forwards).join("\r\n")).await?;
     let outcome = Invocation::new("powershell")

@@ -31,7 +31,7 @@ enum VmState {
 
 /// What `multipass info` says about the VM.
 #[derive(Debug, Deserialize)]
-pub(super) struct VmDetails {
+pub(in crate::release::linux_vm) struct VmDetails {
     state: VmState,
     #[serde(default)]
     ipv4: Vec<String>,
@@ -40,15 +40,15 @@ pub(super) struct VmDetails {
 }
 
 impl VmDetails {
-    pub(super) fn is_running(&self) -> bool {
+    pub(in crate::release::linux_vm) fn is_running(&self) -> bool {
         self.state == VmState::Running
     }
 
-    pub(super) fn address(&self) -> Option<&str> {
+    pub(in crate::release::linux_vm) fn address(&self) -> Option<&str> {
         self.ipv4.first().map(String::as_str)
     }
 
-    pub(super) fn has_mount(&self, target: &str) -> bool {
+    pub(in crate::release::linux_vm) fn has_mount(&self, target: &str) -> bool {
         self.mounts
             .as_ref()
             .is_some_and(|mounts| mounts.contains_key(target))
@@ -59,7 +59,7 @@ fn multipass() -> Invocation {
     Invocation::new("multipass")
 }
 
-pub(super) async fn ensure_installed() -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn ensure_installed() -> Result<(), ReleaseError> {
     multipass()
         .arg("version")
         .capture()
@@ -69,7 +69,7 @@ pub(super) async fn ensure_installed() -> Result<(), ReleaseError> {
 }
 
 /// The VM's details, or `None` when it does not exist.
-pub(super) async fn info() -> Result<Option<VmDetails>, ReleaseError> {
+pub(in crate::release::linux_vm) async fn info() -> Result<Option<VmDetails>, ReleaseError> {
     let output = multipass()
         .args(["info", VM_NAME, "--format", "json"])
         .capture()
@@ -81,11 +81,11 @@ pub(super) async fn info() -> Result<Option<VmDetails>, ReleaseError> {
     Ok(document.info.remove(VM_NAME))
 }
 
-pub(super) async fn start() -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn start() -> Result<(), ReleaseError> {
     Ok(multipass().args(["start", VM_NAME]).run_inherited().await?)
 }
 
-pub(super) async fn launch() -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn launch() -> Result<(), ReleaseError> {
     println!("Creating VM '{VM_NAME}' (Ubuntu {UBUNTU_RELEASE}, {VM_CPUS} CPU, {VM_MEMORY} RAM, {VM_DISK} disk)...");
     let invocation = multipass()
         .args(["launch", UBUNTU_RELEASE, "--name", VM_NAME])
@@ -93,7 +93,10 @@ pub(super) async fn launch() -> Result<(), ReleaseError> {
     Ok(invocation.run_inherited().await?)
 }
 
-pub(super) async fn mount(source: &Path, target: &str) -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn mount(
+    source: &Path,
+    target: &str,
+) -> Result<(), ReleaseError> {
     let invocation = multipass()
         .arg("mount")
         .arg(source)
@@ -103,7 +106,9 @@ pub(super) async fn mount(source: &Path, target: &str) -> Result<(), ReleaseErro
 }
 
 /// Runs `script` under bash inside the VM, sharing stdio; returns its exit code.
-pub(super) async fn run_script(script: &str) -> Result<Option<i32>, ReleaseError> {
+pub(in crate::release::linux_vm) async fn run_script(
+    script: &str,
+) -> Result<Option<i32>, ReleaseError> {
     let invocation = multipass()
         .args(["exec", VM_NAME, "--", "bash", "-c"])
         .arg(script);

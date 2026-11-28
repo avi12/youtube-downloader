@@ -84,7 +84,7 @@ fn element_id(reference: &HashMap<String, String>) -> Option<&str> {
 }
 
 /// Wraps a promise expression so `ExecuteAsyncScript` reports its settlement.
-pub(super) fn wrap_promise_expression(expression: &str) -> String {
+pub(in crate::firefox::marionette) fn wrap_promise_expression(expression: &str) -> String {
     format!(
         "{expression}\n.then(r => arguments[0](r), e => arguments[0]({{__error: String(e), stack: e?.stack}}));"
     )
@@ -142,21 +142,21 @@ impl Marionette {
             .map_err(|_| FirefoxError::Timeout(format!("Marionette command {name:?}")))?
     }
 
-    pub(super) async fn windows(&mut self) -> Result<Vec<String>> {
+    pub(in crate::firefox::marionette) async fn windows(&mut self) -> Result<Vec<String>> {
         let handles: MaybeWrapped<Vec<String>> = self
             .send(CommandName::GetWindowHandles, &NoParameters {})
             .await?;
         Ok(handles.into_inner())
     }
 
-    pub(super) async fn switch_to(&mut self, handle: &str) -> Result<()> {
+    pub(in crate::firefox::marionette) async fn switch_to(&mut self, handle: &str) -> Result<()> {
         let _: Value = self
             .send(CommandName::SwitchToWindow, &SwitchToWindow::new(handle))
             .await?;
         Ok(())
     }
 
-    pub(super) async fn current_url(&mut self) -> Result<String> {
+    pub(in crate::firefox::marionette) async fn current_url(&mut self) -> Result<String> {
         let url: MaybeWrapped<String> = self
             .send(CommandName::GetCurrentUrl, &NoParameters {})
             .await?;
@@ -164,7 +164,7 @@ impl Marionette {
     }
 
     /// The first window showing a `YouTube` watch or feed page and its URL (the window stays current).
-    pub(super) async fn find_youtube_tab(&mut self) -> Result<String> {
+    pub(in crate::firefox::marionette) async fn find_youtube_tab(&mut self) -> Result<String> {
         for handle in self.windows().await? {
             self.switch_to(&handle).await?;
             let url = self.current_url().await?;
@@ -175,31 +175,34 @@ impl Marionette {
         Err(FirefoxError::Failed("No YouTube tab found".into()))
     }
 
-    pub(super) async fn open_tab(&mut self) -> Result<()> {
+    pub(in crate::firefox::marionette) async fn open_tab(&mut self) -> Result<()> {
         let _: Value = self
             .send(CommandName::NewWindow, &NewWindow::FOCUSED_TAB)
             .await?;
         Ok(())
     }
 
-    pub(super) async fn navigate(&mut self, url: &str) -> Result<()> {
+    pub(in crate::firefox::marionette) async fn navigate(&mut self, url: &str) -> Result<()> {
         let _: Value = self.send(CommandName::Navigate, &Navigate { url }).await?;
         Ok(())
     }
 
     /// The script's completion value: arbitrary page data.
-    pub(super) async fn execute_async(&mut self, script: &str) -> Result<Value> {
+    pub(in crate::firefox::marionette) async fn execute_async(
+        &mut self,
+        script: &str,
+    ) -> Result<Value> {
         self.send(CommandName::ExecuteAsyncScript, &ExecuteScript::new(script))
             .await
     }
 
-    pub(super) async fn press_key(&mut self, key: &str) -> Result<()> {
+    pub(in crate::firefox::marionette) async fn press_key(&mut self, key: &str) -> Result<()> {
         let actions = PerformActions::key_press(key);
         let _: Value = self.send(CommandName::PerformActions, &actions).await?;
         Ok(())
     }
 
-    pub(super) async fn click(&mut self, selector: &str) -> Result<()> {
+    pub(in crate::firefox::marionette) async fn click(&mut self, selector: &str) -> Result<()> {
         let found: MaybeWrapped<HashMap<String, String>> = self
             .send(CommandName::FindElement, &FindElement::css(selector))
             .await?;
@@ -211,7 +214,7 @@ impl Marionette {
         Ok(())
     }
 
-    pub(super) async fn uninstall_addon(&mut self, id: &str) -> Result<()> {
+    pub(in crate::firefox::marionette) async fn uninstall_addon(&mut self, id: &str) -> Result<()> {
         let _: Value = self.send(CommandName::AddonUninstall, &ById { id }).await?;
         Ok(())
     }

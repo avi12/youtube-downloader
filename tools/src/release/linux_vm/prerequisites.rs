@@ -75,7 +75,7 @@ async fn wait_for_enter() {
         .ok();
 }
 
-pub(super) async fn run() -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn run() -> Result<(), ReleaseError> {
     if !is_elevated().await {
         return relaunch_elevated().await;
     }

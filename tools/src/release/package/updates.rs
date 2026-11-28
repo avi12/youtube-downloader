@@ -36,7 +36,10 @@ struct Gecko {
     strict_min_version: &'static str,
 }
 
-pub(super) fn render_updates_json(version: &str, xpi_url: &str) -> Result<String, ReleaseError> {
+pub(in crate::release::package) fn render_updates_json(
+    version: &str,
+    xpi_url: &str,
+) -> Result<String, ReleaseError> {
     let update = AddonUpdate {
         version: version.to_owned(),
         update_link: xpi_url.to_owned(),

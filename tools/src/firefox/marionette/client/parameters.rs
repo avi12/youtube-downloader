@@ -7,11 +7,11 @@ const KEYBOARD_ID: &str = "kbd";
 
 /// The parameters of a command that takes none.
 #[derive(Debug, Serialize)]
-pub(super) struct NoParameters {}
+pub(in crate::firefox::marionette::client) struct NoParameters {}
 
 /// `WebDriver:NewSession`, asking for no particular capabilities.
 #[derive(Debug, Default, Serialize)]
-pub(super) struct NewSession {
+pub(in crate::firefox::marionette::client) struct NewSession {
     capabilities: NoCapabilities,
 }
 
@@ -20,13 +20,13 @@ struct NoCapabilities {}
 
 /// `WebDriver:SwitchToWindow`; Firefox versions differ in which of the two names they read.
 #[derive(Debug, Serialize)]
-pub(super) struct SwitchToWindow<'handle> {
+pub(in crate::firefox::marionette::client) struct SwitchToWindow<'handle> {
     name: &'handle str,
     handle: &'handle str,
 }
 
 impl<'handle> SwitchToWindow<'handle> {
-    pub(super) const fn new(handle: &'handle str) -> Self {
+    pub(in crate::firefox::marionette::client) const fn new(handle: &'handle str) -> Self {
         Self {
             name: handle,
             handle,
@@ -42,7 +42,7 @@ enum WindowType {
 
 /// `WebDriver:NewWindow`.
 #[derive(Debug, Serialize)]
-pub(super) struct NewWindow {
+pub(in crate::firefox::marionette::client) struct NewWindow {
     #[serde(rename = "type")]
     kind: WindowType,
     #[serde(rename = "focus")]
@@ -50,7 +50,7 @@ pub(super) struct NewWindow {
 }
 
 impl NewWindow {
-    pub(super) const FOCUSED_TAB: Self = Self {
+    pub(in crate::firefox::marionette::client) const FOCUSED_TAB: Self = Self {
         kind: WindowType::Tab,
         has_focus: true,
     };
@@ -58,21 +58,21 @@ impl NewWindow {
 
 /// `WebDriver:Navigate`.
 #[derive(Debug, Serialize)]
-pub(super) struct Navigate<'url> {
-    pub(super) url: &'url str,
+pub(in crate::firefox::marionette::client) struct Navigate<'url> {
+    pub(in crate::firefox::marionette::client) url: &'url str,
 }
 
 /// `WebDriver:ExecuteAsyncScript` without arguments.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ExecuteScript<'script> {
+pub(in crate::firefox::marionette::client) struct ExecuteScript<'script> {
     script: &'script str,
     args: [(); 0],
     script_timeout: u64,
 }
 
 impl<'script> ExecuteScript<'script> {
-    pub(super) const fn new(script: &'script str) -> Self {
+    pub(in crate::firefox::marionette::client) const fn new(script: &'script str) -> Self {
         Self {
             script,
             args: [],
@@ -111,13 +111,13 @@ struct ActionSequence<'key> {
 
 /// `WebDriver:PerformActions`.
 #[derive(Debug, Serialize)]
-pub(super) struct PerformActions<'key> {
+pub(in crate::firefox::marionette::client) struct PerformActions<'key> {
     actions: [ActionSequence<'key>; 1],
 }
 
 impl<'key> PerformActions<'key> {
     /// One key pressed and released.
-    pub(super) const fn key_press(key: &'key str) -> Self {
+    pub(in crate::firefox::marionette::client) const fn key_press(key: &'key str) -> Self {
         let pressed = KeyAction {
             kind: KeyActionKind::KeyDown,
             value: key,
@@ -144,13 +144,13 @@ enum LocatorStrategy {
 
 /// `WebDriver:FindElement`.
 #[derive(Debug, Serialize)]
-pub(super) struct FindElement<'selector> {
+pub(in crate::firefox::marionette::client) struct FindElement<'selector> {
     using: LocatorStrategy,
     value: &'selector str,
 }
 
 impl<'selector> FindElement<'selector> {
-    pub(super) const fn css(selector: &'selector str) -> Self {
+    pub(in crate::firefox::marionette::client) const fn css(selector: &'selector str) -> Self {
         Self {
             using: LocatorStrategy::CssSelector,
             value: selector,
@@ -160,13 +160,13 @@ impl<'selector> FindElement<'selector> {
 
 /// A command naming one thing by id: `WebDriver:ElementClick` and `Addon:Uninstall`.
 #[derive(Debug, Serialize)]
-pub(super) struct ById<'id> {
-    pub(super) id: &'id str,
+pub(in crate::firefox::marionette::client) struct ById<'id> {
+    pub(in crate::firefox::marionette::client) id: &'id str,
 }
 
 /// `Addon:Install`.
 #[derive(Debug, Serialize)]
-pub(super) struct InstallAddon<'path> {
+pub(in crate::firefox::marionette::client) struct InstallAddon<'path> {
     path: &'path str,
     #[serde(rename = "temporary")]
     is_temporary: bool,
@@ -174,7 +174,7 @@ pub(super) struct InstallAddon<'path> {
 
 impl<'path> InstallAddon<'path> {
     /// An add-on that is gone after a restart.
-    pub(super) const fn temporary(path: &'path str) -> Self {
+    pub(in crate::firefox::marionette::client) const fn temporary(path: &'path str) -> Self {
         Self {
             path,
             is_temporary: true,

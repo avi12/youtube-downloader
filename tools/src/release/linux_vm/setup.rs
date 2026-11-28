@@ -52,7 +52,7 @@ async fn provision() -> Result<(), ReleaseError> {
     }
 }
 
-pub(super) async fn run(args: RootArgs) -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn run(args: RootArgs) -> Result<(), ReleaseError> {
     let project = plain_path(&tokio::fs::canonicalize(&args.root).await?);
     multipass::ensure_installed().await?;
     ensure_vm().await?;

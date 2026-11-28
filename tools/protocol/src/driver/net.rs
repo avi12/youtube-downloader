@@ -15,15 +15,15 @@ const HEADER_END: &str = "\r\n\r\n";
 const CONTENT_LENGTH_HEADER: &str = "content-length:";
 
 /// The host every debug port listens on.
-pub(super) const LOOPBACK: Ipv4Addr = Ipv4Addr::LOCALHOST;
+pub(in crate::driver) const LOOPBACK: Ipv4Addr = Ipv4Addr::LOCALHOST;
 
 /// The loopback socket address of `port`.
-pub(super) fn loopback(port: Port) -> SocketAddr {
+pub(in crate::driver) fn loopback(port: Port) -> SocketAddr {
     SocketAddr::from((LOOPBACK, port.get()))
 }
 
 /// Runs `operation` for at most `limit`; an elapsed limit is [`Error::Timeout`] naming `what`.
-pub(super) async fn within<T, E>(
+pub(in crate::driver) async fn within<T, E>(
     limit: Duration,
     what: &'static str,
     operation: impl Future<Output = std::result::Result<T, E>>,
@@ -40,7 +40,7 @@ where
 /// Whether `raw` holds the whole response: the headers and `Content-Length` bytes of body. Chrome's
 /// `DevTools` HTTP server ignores `Connection: close` and keeps the socket open, so the response has
 /// to be framed by its length rather than read to the end.
-pub(super) fn is_response_complete(raw: &[u8]) -> bool {
+pub(in crate::driver) fn is_response_complete(raw: &[u8]) -> bool {
     let Some(header_end) = raw
         .windows(HEADER_END.len())
         .position(|window| window == HEADER_END.as_bytes())

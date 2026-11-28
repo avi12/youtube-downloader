@@ -43,7 +43,7 @@ pub(crate) struct RootArgs {
     root: PathBuf,
 }
 
-pub(super) async fn run(command: Command) -> Result<(), ReleaseError> {
+pub(in crate::release) async fn run(command: Command) -> Result<(), ReleaseError> {
     match command {
         Command::Dev(args) => dev::run(args).await,
         Command::Setup(args) => setup::run(args).await,

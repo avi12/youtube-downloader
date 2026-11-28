@@ -232,7 +232,7 @@ async fn sign_firefox_xpi(layout: &Layout, issuer: &str, secret: &str) -> Result
     assert_artifact(&xpi, "Firefox XPI").await
 }
 
-pub(super) async fn run(args: Args) -> Result<(), ReleaseError> {
+pub(in crate::release) async fn run(args: Args) -> Result<(), ReleaseError> {
     let environment = Environment::load(&args.root).await;
     let manifest = tokio::fs::read_to_string(args.root.join("package.json")).await?;
     let PackageJson { version } = serde_json::from_str(&manifest)?;

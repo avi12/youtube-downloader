@@ -58,7 +58,7 @@ fn iso_timestamp(moment: SystemTime) -> String {
     )
 }
 
-pub(super) async fn log(line: &str) {
+pub(in crate::release::download) async fn log(line: &str) {
     let stamped = format!("[{}] {line}", iso_timestamp(SystemTime::now()));
     println!("{stamped}");
     append_line(Path::new(LOG_FILE), &stamped).await.ok();

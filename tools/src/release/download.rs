@@ -2,7 +2,7 @@
 //! a JSON line. Exit code 0 on a completed download, non-zero otherwise.
 
 mod browser;
-pub(super) mod cherry_pick;
+pub(in crate::release) mod cherry_pick;
 mod flow;
 mod log;
 mod page;
@@ -107,7 +107,7 @@ pub(crate) async fn verify(args: &Args) -> Report {
     }
 }
 
-pub(super) async fn run(args: Args) -> Result<(), ReleaseError> {
+pub(in crate::release) async fn run(args: Args) -> Result<(), ReleaseError> {
     let report = verify(&args).await;
     println!("{}", report.to_json());
     if report.is_ok {

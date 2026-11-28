@@ -9,12 +9,12 @@ const ENV_FILE: &str = ".env";
 
 /// Process environment layered over the values of `.env`; the process wins, as with Node's
 /// `loadEnvFile`.
-pub(super) struct Environment {
+pub(in crate::release::package) struct Environment {
     file_values: BTreeMap<String, String>,
 }
 
 impl Environment {
-    pub(super) async fn load(root: &Path) -> Self {
+    pub(in crate::release::package) async fn load(root: &Path) -> Self {
         let text = tokio::fs::read_to_string(root.join(ENV_FILE))
             .await
             .unwrap_or_default();
@@ -23,7 +23,7 @@ impl Environment {
         }
     }
 
-    pub(super) fn get(&self, name: &str) -> Option<String> {
+    pub(in crate::release::package) fn get(&self, name: &str) -> Option<String> {
         std::env::var(name)
             .ok()
             .filter(|value| !value.is_empty())
@@ -31,7 +31,10 @@ impl Environment {
             .filter(|value| !value.is_empty())
     }
 
-    pub(super) fn require(&self, name: &'static str) -> Result<String, ReleaseError> {
+    pub(in crate::release::package) fn require(
+        &self,
+        name: &'static str,
+    ) -> Result<String, ReleaseError> {
         self.get(name)
             .ok_or(ReleaseError::MissingEnvironment { name })
     }

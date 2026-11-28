@@ -61,7 +61,7 @@ fn head_of(verb: Verb, path: &str, port: Port) -> String {
 }
 
 /// The debug port's target list.
-pub(super) async fn get(port: Port) -> Result<String> {
+pub(in crate::driver::cdp) async fn get(port: Port) -> Result<String> {
     request(port, Verb::Get, LIST_PATH, HTTP_TIMEOUT).await
 }
 

@@ -111,7 +111,7 @@ struct ExceptionParameters {
 }
 
 #[derive(Debug, Deserialize)]
-pub(super) struct ExceptionDetails {
+pub(in crate::cdp::wire) struct ExceptionDetails {
     text: Option<String>,
     exception: Option<ExceptionObject>,
 }
@@ -123,7 +123,7 @@ struct ExceptionObject {
 
 impl ExceptionDetails {
     /// The page's own description when it has one, else the short text.
-    pub(super) fn message(self) -> String {
+    pub(in crate::cdp::wire) fn message(self) -> String {
         self.exception
             .and_then(|exception| exception.description)
             .or(self.text)
@@ -182,7 +182,7 @@ pub(crate) enum Event {
 
 impl Event {
     /// Reads an event frame; unknown methods and unparseable params are not events.
-    pub(super) fn parse(method: &str, parameters: Value) -> Option<Self> {
+    pub(in crate::cdp::wire) fn parse(method: &str, parameters: Value) -> Option<Self> {
         let method: EventMethod = serde_json::from_value(Value::String(method.to_owned())).ok()?;
         match method {
             EventMethod::Console => {

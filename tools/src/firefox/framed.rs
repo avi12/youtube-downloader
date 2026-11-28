@@ -17,14 +17,14 @@ const READ_CHUNK_BYTES: usize = 8192;
 
 /// A framed JSON connection to a Firefox debugging port on loopback.
 #[derive(Debug)]
-pub(super) struct Framed {
+pub(in crate::firefox) struct Framed {
     stream: TcpStream,
     decoder: PacketDecoder,
     ready: VecDeque<Value>,
 }
 
 impl Framed {
-    pub(super) async fn connect(port: u16) -> Result<Self> {
+    pub(in crate::firefox) async fn connect(port: u16) -> Result<Self> {
         let connecting = TcpStream::connect(("127.0.0.1", port));
         let stream = timeout(CONNECT_TIMEOUT, connecting)
             .await
@@ -36,18 +36,18 @@ impl Framed {
         })
     }
 
-    pub(super) async fn send<T: Serialize + Sync>(&mut self, packet: &T) -> Result<()> {
+    pub(in crate::firefox) async fn send<T: Serialize + Sync>(&mut self, packet: &T) -> Result<()> {
         self.write(&encode_packet(packet)?).await
     }
 
     /// Writes an already framed packet.
-    pub(super) async fn write(&mut self, bytes: &[u8]) -> Result<()> {
+    pub(in crate::firefox) async fn write(&mut self, bytes: &[u8]) -> Result<()> {
         self.stream.write_all(bytes).await?;
         Ok(())
     }
 
     /// The next whole packet; safe to cancel (a dropped read loses no bytes).
-    pub(super) async fn recv(&mut self) -> Result<Value> {
+    pub(in crate::firefox) async fn recv(&mut self) -> Result<Value> {
         loop {
             if let Some(packet) = self.ready.pop_front() {
                 return Ok(packet);

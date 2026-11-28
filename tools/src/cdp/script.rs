@@ -2,7 +2,7 @@
 //! browser, so it stays JavaScript.
 
 /// Buttons that look like the extension's download button, each with its ancestor chain.
-pub(super) const BUTTON_CHAINS: &str = r"
+pub(in crate::cdp) const BUTTON_CHAINS: &str = r"
 (() => {
   const out = [];
   for (const btn of document.querySelectorAll('button')) {
@@ -24,7 +24,7 @@ pub(super) const BUTTON_CHAINS: &str = r"
 ";
 
 /// The same buttons without their chains.
-pub(super) const BUTTON_LABELS: &str = r#"
+pub(in crate::cdp) const BUTTON_LABELS: &str = r#"
 (() => {
   return [...document.querySelectorAll('button')]
     .map(el => ({ aria: el.getAttribute('aria-label'), text: el.textContent?.trim()?.slice(0,40), id: el.id }))
@@ -33,7 +33,7 @@ pub(super) const BUTTON_LABELS: &str = r#"
 "#;
 
 /// The snackbar elements of the watch page.
-pub(super) const SNACKBARS: &str = r"
+pub(in crate::cdp) const SNACKBARS: &str = r"
 (() => {
   const host = document.querySelector('ytd-watch-flexy') ?? document.body;
   const snacks = [...host.querySelectorAll('*')].filter(el => el.tagName?.toLowerCase().includes('snack'));
@@ -42,7 +42,7 @@ pub(super) const SNACKBARS: &str = r"
 ";
 
 /// The items of the `chrome://downloads` manager, in full.
-pub(super) const DOWNLOAD_ITEMS_FULL: &str = r"
+pub(in crate::cdp) const DOWNLOAD_ITEMS_FULL: &str = r"
 (async () => {
   const mgr = document.querySelector('downloads-manager');
   if (!mgr) return { hasMgr: false };
@@ -60,7 +60,7 @@ pub(super) const DOWNLOAD_ITEMS_FULL: &str = r"
 ";
 
 /// The first items of the `chrome://downloads` manager, short.
-pub(super) const DOWNLOAD_ITEMS_SHORT: &str = r"
+pub(in crate::cdp) const DOWNLOAD_ITEMS_SHORT: &str = r"
 (async () => {
   const mgr = document.querySelector('downloads-manager');
   const list = mgr?.shadowRoot?.querySelector('iron-list');
@@ -75,7 +75,7 @@ pub(super) const DOWNLOAD_ITEMS_SHORT: &str = r"
 ";
 
 /// The latest downloads, as `chrome.downloads` reports them (service worker).
-pub(super) const DOWNLOADS_API: &str = r"
+pub(in crate::cdp) const DOWNLOADS_API: &str = r"
 new Promise(res => {
   chrome.downloads.search({ limit: 10, orderBy: ['-startTime'] }, items => {
     res(items.map(it => ({
@@ -89,7 +89,7 @@ new Promise(res => {
 ";
 
 /// Every installed extension (service worker, which has `chrome.management`).
-pub(super) const EXTENSIONS: &str = r"
+pub(in crate::cdp) const EXTENSIONS: &str = r"
 new Promise(res => {
   chrome.management.getAll(exts => {
     res(exts.map(e => ({
@@ -101,7 +101,7 @@ new Promise(res => {
 ";
 
 /// The player's playability and the video element's state.
-pub(super) const PLAYABILITY: &str = r"
+pub(in crate::cdp) const PLAYABILITY: &str = r"
 ({
   playabilityStatus: window.ytInitialPlayerResponse?.playabilityStatus,
   videoDetails: { videoId: window.ytInitialPlayerResponse?.videoDetails?.videoId, lengthSeconds: window.ytInitialPlayerResponse?.videoDetails?.lengthSeconds, title: window.ytInitialPlayerResponse?.videoDetails?.title },
@@ -112,7 +112,7 @@ pub(super) const PLAYABILITY: &str = r"
 ";
 
 /// Whether the download button got its click handler.
-pub(super) const CLICK_BOUND: &str = r"
+pub(in crate::cdp) const CLICK_BOUND: &str = r"
 (() => {
   const dl = document.querySelector('.ytdl-download-button');
   if (!dl) return { dl: null };
@@ -133,7 +133,7 @@ pub(super) const CLICK_BOUND: &str = r"
 ";
 
 /// The extension's footprint on the watch page.
-pub(super) const PAGE_HEALTH: &str = r#"
+pub(in crate::cdp) const PAGE_HEALTH: &str = r#"
 ({
   ytdlAnchor: !!document.querySelector('.ytdl-download-button, .ytdl-chevron-button, [class*="ytdl-"]'),
   ytdlClasses: [...new Set([...document.querySelectorAll('[class*="ytdl-"]')].map(e => [...e.classList].filter(c => c.startsWith('ytdl-'))).flat())],
@@ -145,7 +145,7 @@ pub(super) const PAGE_HEALTH: &str = r#"
 "#;
 
 /// The errors the extension recorded on the page.
-pub(super) const PAGE_ERRORS: &str = r"
+pub(in crate::cdp) const PAGE_ERRORS: &str = r"
 (async () => {
   const errs = [];
   if (window.__ytdlErrors) errs.push(...window.__ytdlErrors);
@@ -154,7 +154,7 @@ pub(super) const PAGE_ERRORS: &str = r"
 ";
 
 /// Proof the service worker is alive, with its manifest identity.
-pub(super) const WORKER_HEALTH: &str = r"
+pub(in crate::cdp) const WORKER_HEALTH: &str = r"
 ({
   alive: true,
   extId: chrome.runtime.id,
@@ -163,7 +163,7 @@ pub(super) const WORKER_HEALTH: &str = r"
 ";
 
 /// Clicks the extension's plain "Download" button.
-pub(super) const CLICK_DOWNLOAD: &str = r"
+pub(in crate::cdp) const CLICK_DOWNLOAD: &str = r"
 (() => {
   const candidates = [...document.querySelectorAll('button')]
     .filter(el => /^(Download|Stop download|Retry|Failed)/.test(el.getAttribute('aria-label') || el.textContent || ''));
@@ -175,14 +175,14 @@ pub(super) const CLICK_DOWNLOAD: &str = r"
 ";
 
 /// Reloads the extension through its details page (`chrome://extensions`).
-pub(super) fn reload_extension(extension_id: &str) -> String {
+pub(in crate::cdp) fn reload_extension(extension_id: &str) -> String {
     format!(
         r#"new Promise(r => chrome.developerPrivate.reload("{extension_id}", {{ failQuietly: false, populateErrorForUnpacked: false }}, () => r()))"#
     )
 }
 
 /// Reloads the extension from its own service worker (leaves the manifest stale).
-pub(super) const RUNTIME_RELOAD: &str = "chrome.runtime.reload()";
+pub(in crate::cdp) const RUNTIME_RELOAD: &str = "chrome.runtime.reload()";
 
 /// A trivial expression that proves the target answers.
-pub(super) const PING: &str = "1+1";
+pub(in crate::cdp) const PING: &str = "1+1";

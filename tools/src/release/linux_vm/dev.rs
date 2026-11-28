@@ -91,7 +91,7 @@ async fn current_branch(root: &Path) -> Result<String, ReleaseError> {
     Ok(branch)
 }
 
-pub(super) async fn run(args: RootArgs) -> Result<(), ReleaseError> {
+pub(in crate::release::linux_vm) async fn run(args: RootArgs) -> Result<(), ReleaseError> {
     multipass::ensure_installed().await?;
     let details = running_vm().await?;
     let address = details
