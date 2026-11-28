@@ -154,9 +154,8 @@ export function selectVideoFormatForQuality({
     }).isPreferred,
   );
   function isPreferredQuality(candidate: AdaptiveFormatItem) {
-    return preferredVariants.some(
-      (variant) => variant.height === candidate.height && variant.fps === candidate.fps,
-    );
+    const { height, fps } = candidate;
+    return preferredVariants.some(variant => variant.height === height && variant.fps === fps);
   }
 
   const bestPreferredFormat = candidates.find(isPreferredQuality);
