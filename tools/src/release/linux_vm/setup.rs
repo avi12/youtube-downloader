@@ -70,7 +70,7 @@ pub(super) async fn run(args: RootArgs) -> Result<(), ReleaseError> {
     portproxy::apply(address, &[portproxy::CDP]).await?;
 
     println!("\nSetup complete.");
-    println!("  ytdl release linux-vm dev     - run dev-server inside the VM (Chrome on CDP 9233)");
+    println!("  ytdl release linux-vm dev     - run the dev server inside the VM");
     println!("  multipass shell {VM_NAME} - open a shell inside the VM");
     println!("  multipass stop {VM_NAME}  - shut down the VM");
     Ok(())

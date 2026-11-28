@@ -17,8 +17,8 @@ use crate::release::ReleaseError;
 const VM_NAME: &str = "ytdl-linux";
 /// Where the VM's CDP port is reachable on the host.
 const HOST_CDP_PORT: u16 = 9234;
-/// The port Chrome binds inside the VM.
-const VM_CHROME_PORT: u16 = 9233;
+/// The port Chrome binds inside the VM: `[ports] chrome` of `devserver.toml`.
+const VM_CHROME_PORT: u16 = 9229;
 /// The VM-side socat bridge that makes Chrome's loopback-only port reachable from the host.
 const VM_SOCAT_PORT: u16 = 9235;
 const VNC_PORT: u16 = 5900;
