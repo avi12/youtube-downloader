@@ -7,11 +7,12 @@ use tokio::time::sleep;
 use ytdl_protocol::driver::cdp::{CdpClient, CdpTarget, TargetKind};
 use ytdl_protocol::types::Port;
 
-use crate::cdp::wire::{evaluate_on, open_target, CdpError, Method, ReloadParameters};
+use crate::cdp::wire::{
+    evaluate_on, open_target, CdpError, Method, ReloadParameters, EXTENSION_ID,
+};
 use crate::release::ReleaseError;
 
 const WATCH_URL_PART: &str = "youtube.com/watch";
-const EXTENSION_ID: &str = "iakmamcpgldfjjbeamagdkelogmokjpj";
 const TARGET_ATTEMPTS: u32 = 10;
 const TARGET_RETRY_DELAY: Duration = Duration::from_secs(1);
 const EVALUATE_ATTEMPTS: u32 = 4;

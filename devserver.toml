@@ -1,8 +1,8 @@
 # The shared dev server's settings (ext-dev-server); everything else keeps its default
 start-url = "https://www.youtube.com/feed/subscriptions"
 output-directory = ".output"
-# The unpacked path fixes the Chrome extension ID that `ytdl cdp` looks for
-output-template = "{browser}-mv3"
+# WXT's folder for a development build; its path fixes the Chrome extension ID `ytdl cdp` looks for
+output-template = "{browser}-mv3-dev"
 
 [ports]
 # The port .mcp.json and the `ytdl cdp` commands connect to

@@ -9,8 +9,9 @@ use crate::port::parse_port_number;
 use crate::cdp::wire::error::{CdpError, Result};
 use crate::cdp::wire::session::Session;
 
-/// The id of the extension under development.
-pub(crate) const EXTENSION_ID: &str = "iakmamcpgldfjjbeamagdkelogmokjpj";
+/// The id of the extension under development: Chrome derives it from the unpacked path, here the
+/// main checkout's `.output/chrome-mv3-dev`.
+pub(crate) const EXTENSION_ID: &str = "hmcmoecpiockpfaaeehagiidhkfgijdk";
 
 const DEFAULT_PORT: u16 = 9229;
 const WATCH_URL: &str = "youtube.com/watch";
