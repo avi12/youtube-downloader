@@ -2,15 +2,13 @@
 start-url = "https://www.youtube.com/feed/subscriptions"
 output-directory = ".output"
 output-template = "{browser}-mv3-dev"
-# The popup is the only page with Svelte sources; its layer holds the entrypoint
-entrypoints-directory = "src/layers/popup/entrypoints"
 
 [ports]
 # The port .mcp.json and the `ytdl cdp` commands connect to
 chrome = 9229
 
 [pages]
-"popup.html" = "hot"
+# The popup reloads (the default): the hot compiler can't resolve its `?raw` icon imports
 # Holds the FFmpeg pipeline: left alone unless its own output changed, then closed to be recreated
 keep-alive = ["offscreen.html"]
 
