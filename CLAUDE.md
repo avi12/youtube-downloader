@@ -62,13 +62,12 @@
 After each modification, lint with oxlint, ESLint, Stylelint, svelte-check, and `npx fallow audit`.
 
 # Dev server
-`bun run dev` (the Rust `ytdl dev run` in `tools/`, with the sidecar in `dev-server/`) rebuild on any change under `src/` and apply the smallest update, keeping the open YouTube tabs. The Rust server keeps its Node workers warm, so a component edit hot-swaps in about 0.3s:
-- Download page change: nothing reloads, each download opens it anew
-- Popup/offscreen/worker change: reloads the open popup, closes the offscreen document (recreated on next use), waiting until running downloads end
-- `youtube.content` change outside a component: the HMR runtime restarts the content script in place, with no extension or tab reload. The dev server drops message handlers first (its HMR build wraps the messaging library, so `src` carries no dev hooks), so tie any other registration to the content script context
-- Manifest change, or another ISOLATED content script: reloads the extension and re-injects `youtube.content` into open tabs in place
-- MAIN-world content-script change: reloads the extension; no YouTube tab is ever reloaded, the log counts the ones keeping the old page script
-- The log line names the outcome; flags `--cdp-port`, `--profile-dir`, `--out-dir` run a second instance side by side
+`bun run dev` (or `bun run dev:firefox`) runs the shared dev server ext-dev-server (`github:avi12/ext-dev-server`, pinned by tag in `package.json`). It rebuilds on any change under `src/` and hot swaps the result into the running browser, keeping the open YouTube tabs; what swaps in place and what reloads is its own documentation (`node_modules/ext-dev-server/README.md`). This project's settings are in `devserver.toml`:
+- A running download is never cut off: while `statusProgress` reports one, background swaps, extension reloads and the download worker page wait
+- `offscreen.html` holds the FFmpeg pipeline, so it is closed only when its own output changed
+- The page world keeps a ledger (`track-main-world`), so a new copy of a MAIN-world script releases the old one's listeners and observers
+- Chrome serves CDP on port 9229 (or the next free one); sessions log to `.dev-logs/<browser>.log`
+- Never add dev-only code or config to `src/` or `wxt.config.ts` for it; a change to the server is made in ext-dev-server and reaches this project by bumping the pin
 
 # Lint exceptions
 - Lint runs through `avi12-lint` (shared presets from `avi12/lint-config`); an exemption goes in `.oxlintrc.json` or `eslint.config.js` with its reason, never at the line
@@ -78,5 +77,3 @@ After each modification, lint with oxlint, ESLint, Stylelint, svelte-check, and 
 - `__ytdlAudioWatched`, `__ytdlCaptionWatched` and `__ytdlCapture` are marker flags set on YouTube's player object; the double underscore keeps them out of YouTube's own names, and `naming/convention` lists them in `allowedNames`
 - `declaration-no-important` is off in `.stylelintrc.json` for `App.svelte` (the reduced-motion reset) and the YouTube-page components under `src/layers/youtube/components`, whose declarations must beat YouTube's own styles
 - `selector-pseudo-element-no-unknown` ignores `::view-transition-group-children` in `.stylelintrc.json` for `ChangeFormatDialog.svelte`: it is the nested view transition pseudo-element that clips the morphing dialog, which Stylelint does not know yet
-- `dev-server/bindings/` is in `.oxlintrc.json`'s `ignorePatterns`: ts-rs generates it from the sidecar's wire types (`cargo test` rewrites it and fails on drift), so its formatting is the generator's
-- `tools/assets/browsers/` and `tools/assets/payload/` are in `.oxlintrc.json`'s `ignorePatterns` and `eslint.config.js`'s `ignores`: they are snippets the dev server evaluates inside the browser (expression statements, no module scope), so the module-style rules do not apply

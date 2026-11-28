@@ -4,7 +4,7 @@ This guide gets you from `git clone` to a working dev loop and a mergeable PR. F
 
 ## Quick start
 
-Prerequisites: [Node](https://nodejs.org) 22+ and [Bun](https://bun.com) 1.4.5.
+Prerequisites: [Node](https://nodejs.org) 22+, [Bun](https://bun.com) 1.4.5 and a [Rust](https://rustup.rs) toolchain (the first `bun run dev` compiles the dev server).
 
 ```sh
 bun install
@@ -12,7 +12,7 @@ bun run dev            # Chrome
 bun run dev:firefox    # Firefox
 ```
 
-`bun run dev` runs the Rust dev server ([`tools/src/dev/`](tools/src/dev)): it production-builds the extension, launches one browser with it sideloaded, and on every file change under `src/` applies the smallest update - popup and content-script components hot-swap in place keeping their state, a background change restarts the background inside the running extension, other changes reload the extension and swap the content script into the open YouTube tabs in place, and only a change to a script that runs in the page itself (`youtube-main`) reloads the tabs. The browser stays open; each update is logged with what it did. No manual reloading.
+`bun run dev` runs the shared [ext-dev-server](https://github.com/avi12/ext-dev-server), configured by [`devserver.toml`](devserver.toml): it builds the extension, opens it in an isolated, muted copy of your browser profile, and on every save hot swaps the rebuild into the running browser. A running download is never interrupted: whatever would cut it off waits until it ends. Each update is logged with what it did.
 
 No `.env` is needed for development. [`.env.example`](.env.example) documents the variables used for release signing (Firefox AMO) and analytics.
 

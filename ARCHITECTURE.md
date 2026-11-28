@@ -128,7 +128,7 @@ The code is organised as WXT layers under `src/layers/` - `src/layers/background
 | `src/layers/background/lib/analytics/` | GA4 Measurement Protocol telemetry (active-user heartbeat + install/uninstall), fired from the BG with no host permissions. |
 | `src/lib/ui/` | Svelte 5 stores and reactive helpers shared across content scripts and popup. |
 | `src/layers/youtube/components/` | Svelte 5 components. |
-| `tools/`, `dev-server/` | Rust: the dev server (hot-swaps content scripts into open tabs), release pipeline, and CDP/RDP debugging helpers, all behind the `ytdl` binary ([`scripts/README.md`](scripts/README.md)). |
+| `tools/` | Rust: the release pipeline and CDP/RDP debugging helpers behind the `ytdl` binary ([`scripts/README.md`](scripts/README.md)); `tools/protocol/` holds the protocol types they speak. |
 | `wxt.config.ts` | Manifest emission, including the `declarative_net_request` ruleset reference. The rules themselves live in [`src/public/rules/strip-youtube-frame-headers.json`](src/public/rules/strip-youtube-frame-headers.json) and rewrite `Origin`/`Referer`/`Sec-Fetch` on outgoing `googlevideo.com` requests (the SW can't set them itself). |
 
 ## Architectural invariants
@@ -466,17 +466,7 @@ Anonymous usage telemetry goes through GA4's Measurement Protocol from the backg
 
 ### Development loop
 
-`bun run dev` runs the Rust dev server (`ytdl dev run`, [`tools/src/dev/`](tools/src/dev)). Popup and content-script components hot-swap in place with their `$state` ([`tools/src/dev/hmr/`](tools/src/dev/hmr)). Anything else rebuilds, is compared with the previous build file by file by content hash ([`plan.rs`](tools/src/output/reload/plan.rs)), and gets the smallest update that keeps open YouTube tabs alive:
-
-| What changed | What the dev server does |
-| --- | --- |
-| Popup, offscreen document, or a worker | Reloads the open popup and closes the offscreen document (recreated on next use) |
-| Background only | Evaluates the rebuilt background in the running service worker / event page, which tears its previous copy down and restarts in place ([`swap.rs`](tools/src/dev/browsers/swap.rs)); the extension and tabs are untouched |
-| `youtube.content` code outside a component | The page runtime restarts the content script in place - no extension or tab reload |
-| Another ISOLATED content script, or manifest | Reloads the extension, re-injects `youtube.content` into open tabs in place, and replays the download panel's handshake, so page state survives |
-| MAIN-world content script | Reloads the extension; tabs are never reloaded, so they keep the old page script until you reload them |
-
-Two browser quirks shape it. Chrome keeps the old isolated world running after an extension reload, so the dev server neutralizes it over the DevTools protocol before the new copy goes in. Firefox re-runs every declared content script on an add-on reload, so dev builds wrap each one in a run-once guard ([`patches.rs`](tools/src/output/patches.rs)). MAIN-world scripts aren't hot-swapped: they patch YouTube's globals and register listeners with no teardown, so a fresh page is the only clean state. None of this ships; the `scripting` permission the re-injection needs is added to dev builds only.
+`bun run dev` runs the shared [ext-dev-server](https://github.com/avi12/ext-dev-server), which hot swaps each rebuild into the running browser over CDP or RDP without touching the source or the built manifest; its README says what swaps in place and what reloads, per browser. [`devserver.toml`](devserver.toml) holds the two invariants this extension adds: a running download is never cut off (background swaps, extension reloads and the job pages wait while `statusProgress` reports one), and the page world keeps a ledger so a swapped MAIN-world script releases what its old copy left running.
 
 ## When to update this document
 
