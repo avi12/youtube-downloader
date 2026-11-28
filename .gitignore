@@ -24,5 +24,4 @@ keys/
 .eslintcache
 .svelte-check/
 
-/dev-server/target/
 /tools/target/

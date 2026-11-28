@@ -21,12 +21,9 @@
     "@ffmpeg/core",
     "@ffmpeg/util",
     "@wxt-dev/module-svelte",
+    "ext-dev-server",
     "postcss-html",
     "svelte-check",
     "ws"
-  ],
-  "ignorePatterns": [
-    "dev-server/bindings/**",
-    "tools/bindings/**"
   ]
 }

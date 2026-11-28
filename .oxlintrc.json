@@ -37,11 +37,7 @@
     "src/layers/processing/entrypoints/mux-worker/opfs.d.ts",
     ".claude/**",
     "user-profiles/**",
-    ".verify-output/**",
-    "dev-server/bindings/**",
-    "tools/bindings/**",
-    "tools/assets/browsers/**",
-    "tools/assets/payload/**"
+    ".verify-output/**"
   ],
   "overrides": [
     {
