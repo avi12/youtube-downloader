@@ -2,8 +2,7 @@
 //! from replies and notifications. Firefox's replies carry more than is read here, so unknown
 //! fields are ignored.
 
-use std::fmt;
-
+use derive_more::Display;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -13,7 +12,7 @@ use crate::error::Result;
 const ROOT_ACTOR: &str = "root";
 
 /// The name of one RDP actor: the addressee (`to`) and sender (`from`) of every packet.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Display)]
 #[serde(transparent)]
 pub struct ActorId(String);
 
@@ -29,14 +28,8 @@ impl ActorId {
     }
 
     /// The wire text.
-    pub fn as_str(&self) -> &str {
+    pub fn wire_text(&self) -> &str {
         &self.0
-    }
-}
-
-impl fmt::Display for ActorId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
     }
 }
 

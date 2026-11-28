@@ -68,7 +68,7 @@ pub(in crate::firefox) async fn list() -> Result<()> {
     for tab in tabs.parse::<TabList>()?.tabs {
         println!(
             "  {} | {} | {}",
-            or_unknown(tab.actor.as_ref().map(ActorId::as_str)),
+            or_unknown(tab.actor.as_ref().map(ActorId::wire_text)),
             or_unknown(tab.url.as_deref()),
             or_unknown(tab.title.as_deref())
         );
@@ -77,7 +77,7 @@ pub(in crate::firefox) async fn list() -> Result<()> {
     for addon in addons {
         println!(
             "  {} | {} | {} | {}",
-            or_unknown(addon.actor.as_ref().map(ActorId::as_str)),
+            or_unknown(addon.actor.as_ref().map(ActorId::wire_text)),
             or_unknown(addon.id.as_deref()),
             or_unknown(addon.name.as_deref()),
             addon.url.as_deref().unwrap_or_default()
@@ -87,7 +87,7 @@ pub(in crate::firefox) async fn list() -> Result<()> {
     for process in processes.processes {
         println!(
             "  {} | pid={} | parent={}",
-            or_unknown(process.actor.as_ref().map(ActorId::as_str)),
+            or_unknown(process.actor.as_ref().map(ActorId::wire_text)),
             display_or_unknown(process.id),
             display_or_unknown(process.parent)
         );

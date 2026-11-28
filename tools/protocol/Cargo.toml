@@ -19,6 +19,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Typed errors for the library; the binary only prints them
 thiserror = "2"
+# Displays the id newtypes as their wire text
+derive_more = { version = "2", features = ["display"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }

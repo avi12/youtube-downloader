@@ -1,19 +1,12 @@
 //! The targets `/json/list` reports.
 
-use std::fmt;
-
+use derive_more::Display;
 use serde::Deserialize;
 
 /// The id of a CDP target, as `/json/list` reports it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Display)]
 #[serde(transparent)]
 pub struct TargetId(pub String);
-
-impl fmt::Display for TargetId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
 
 /// What a target is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
