@@ -11,8 +11,9 @@
     "#dev-server/*": "./dev-server/*"
   },
   "scripts": {
-    "dev": "bun run ytdl dev run",
-    "dev:firefox": "bun run ytdl dev run --firefox",
+    "dev": "bun run devtool dev",
+    "dev:firefox": "bun run devtool dev --firefox",
+    "devtool": "cargo run --release --quiet --manifest-path node_modules/ext-dev-server/Cargo.toml --target-dir node_modules/.cache/ext-dev-server --bin devtool --",
     "ytdl": "cargo run --release --quiet --manifest-path tools/Cargo.toml --",
     "install:hyperv-multipass": "bun run ytdl release linux-vm install-prerequisites",
     "setup:linux-vm": "bun run ytdl release linux-vm setup",
@@ -52,6 +53,7 @@
     "@wxt-dev/module-svelte": "^2.0.5",
     "eslint": "^10.12.0",
     "eslint-plugin-svelte": "^3.23.1",
+    "ext-dev-server": "github:avi12/ext-dev-server#v0.2.1",
     "fallow": "^3.42.0",
     "globals": "^17.13.0",
     "lint-config": "github:avi12/lint-config#v0.13.0",

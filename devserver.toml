@@ -1,0 +1,26 @@
+# The shared dev server's settings (ext-dev-server); everything else keeps its default
+start-url = "https://www.youtube.com/feed/subscriptions"
+output-directory = ".output"
+output-template = "{browser}-mv3-dev"
+# The popup is the only page with Svelte sources; its layer holds the entrypoint
+entrypoints-directory = "src/layers/popup/entrypoints"
+
+[ports]
+# The port .mcp.json and the `ytdl cdp` commands connect to
+chrome = 9229
+
+[pages]
+"popup.html" = "hot"
+# Holds the FFmpeg pipeline: left alone unless its own output changed, then closed to be recreated
+keep-alive = ["offscreen.html"]
+
+[jobs]
+# A swap of the background, an extension reload and the job pages wait until no download runs
+busy-when = "(globalThis.browser ?? chrome).storage.local.get('statusProgress').then(({ statusProgress = {} }) => Object.values(statusProgress).some(entry => entry.isDownloading))"
+pages = ["download-worker.html"]
+# Long videos outlast the default half hour
+max-hold-minutes = 240
+
+[swap]
+# The page world keeps a ledger, so a new copy releases the listeners and observers of the old one
+track-main-world = true
