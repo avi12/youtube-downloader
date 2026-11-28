@@ -8,41 +8,51 @@ import {
   isVideoNativeForContainer,
   resolveAudioCodecPreference,
   resolveDynamicRangePreference,
-  resolveVideoCodecPreference
+  resolveVideoCodecPreference,
 } from "@/lib/utils/container-specs";
 import {
   type AdaptiveFormatItem,
   type CodecPreferences,
   DynamicRangePreference,
   type Prettify,
-  type VideoData
+  type VideoData,
 } from "@/types";
 
-type ContainerAlignmentVideoData = Prettify<Pick<VideoData, "videoFormats" | "videoFormatVariants" | "audioFormats">>;
+type ContainerAlignmentVideoData = Prettify<
+  Pick<VideoData, "videoFormats" | "videoFormatVariants" | "audioFormats">
+>;
 
-export function resolveVideoFormatVariants(videoData: Pick<VideoData, "videoFormats" | "videoFormatVariants">) {
+export function resolveVideoFormatVariants(
+  videoData: Pick<VideoData, "videoFormats" | "videoFormatVariants">,
+) {
   return videoData.videoFormatVariants ?? videoData.videoFormats;
 }
 
 // The preferences a hand-picked format satisfies, so alignment keeps exactly that format
-export function pinVideoCodecPreferences({ codecPreferences, videoFormat }: {
+export function pinVideoCodecPreferences({
+  codecPreferences,
+  videoFormat,
+}: {
   codecPreferences: CodecPreferences;
   videoFormat: AdaptiveFormatItem;
 }) {
   return {
     ...codecPreferences,
     videoCodec: resolveVideoCodecPreference(videoFormat.mimeType) ?? codecPreferences.videoCodec,
-    dynamicRange: resolveDynamicRangePreference(videoFormat.mimeType)
+    dynamicRange: resolveDynamicRangePreference(videoFormat.mimeType),
   };
 }
 
-export function pinAudioCodecPreferences({ codecPreferences, audioFormat }: {
+export function pinAudioCodecPreferences({
+  codecPreferences,
+  audioFormat,
+}: {
   codecPreferences: CodecPreferences;
   audioFormat: AdaptiveFormatItem;
 }) {
   return {
     ...codecPreferences,
-    audioCodec: resolveAudioCodecPreference(audioFormat.mimeType) ?? codecPreferences.audioCodec
+    audioCodec: resolveAudioCodecPreference(audioFormat.mimeType) ?? codecPreferences.audioCodec,
   };
 }
 
@@ -54,9 +64,11 @@ type CreateVideoFormatPreferenceParams = Prettify<{
 // The codec setting ranks streams, except that "HDR when available" puts any HDR stream the
 // container holds as-is ahead of a preferred codec in SDR (H.264 never comes in HDR)
 export function createVideoFormatPreference({
-  videoFormatVariants, targetExtension, codecPreferences
+  videoFormatVariants,
+  targetExtension,
+  codecPreferences,
 }: CreateVideoFormatPreferenceParams) {
-  const offeredMimeTypes = videoFormatVariants.map(format => format.mimeType);
+  const offeredMimeTypes = videoFormatVariants.map((format) => format.mimeType);
   const isHdrWanted = codecPreferences.dynamicRange === DynamicRangePreference.Hdr;
 
   function isCodecPreferred(format: AdaptiveFormatItem) {
@@ -64,14 +76,14 @@ export function createVideoFormatPreference({
       videoMimeType: format.mimeType,
       targetExtension,
       codecPreferences,
-      offeredMimeTypes
+      offeredMimeTypes,
     });
   }
 
   function isRangePreferred(format: AdaptiveFormatItem) {
     return isDynamicRangePreferred({
       videoMimeType: format.mimeType,
-      codecPreferences
+      codecPreferences,
     });
   }
 
@@ -80,10 +92,19 @@ export function createVideoFormatPreference({
   }
 
   function isWantedHdr(format: AdaptiveFormatItem) {
-    return isHdrWanted && isRangePreferred(format) && isVideoNativeForContainer({
-      videoMimeType: format.mimeType,
-      targetExtension
-    });
+    return (
+      isHdrWanted &&
+      isRangePreferred(format) &&
+      isVideoNativeForContainer({
+        videoMimeType: format.mimeType,
+        targetExtension,
+      })
+    );
+  }
+
+  // SDR is what looks right on every screen, so it outranks the codec
+  function isWantedSdr(format: AdaptiveFormatItem) {
+    return !isHdrWanted && isRangePreferred(format);
   }
 
   return {
@@ -91,41 +112,66 @@ export function createVideoFormatPreference({
     isRangePreferred,
     isCodecAndRangePreferred,
     isWantedHdr,
-    isPreferred: (format: AdaptiveFormatItem) => isCodecAndRangePreferred(format) || isWantedHdr(format)
+    isWantedSdr,
+    isPreferred: (format: AdaptiveFormatItem) =>
+      isCodecAndRangePreferred(format) || isWantedHdr(format),
   };
 }
 
-type AlignVideoFormatToExtensionParams = Prettify<CreateVideoFormatPreferenceParams & {
-  currentFormat: AdaptiveFormatItem;
-}>;
+// The streams of one quality: same resolution, frame rate and bitrate tier
+export function listSameQualityFormats({
+  formats,
+  format,
+}: {
+  formats: AdaptiveFormatItem[];
+  format: AdaptiveFormatItem;
+}) {
+  return formats.filter(
+    (sibling) =>
+      sibling.height === format.height &&
+      sibling.fps === format.fps &&
+      isPremiumFormat(sibling) === isPremiumFormat(format),
+  );
+}
+
+type AlignVideoFormatToExtensionParams = Prettify<
+  CreateVideoFormatPreferenceParams & {
+    currentFormat: AdaptiveFormatItem;
+  }
+>;
 export function alignVideoFormatToExtension({
   videoFormatVariants,
   currentFormat,
   targetExtension,
-  codecPreferences
+  codecPreferences,
 }: AlignVideoFormatToExtensionParams) {
   const preference = createVideoFormatPreference({
     videoFormatVariants,
     targetExtension,
-    codecPreferences
+    codecPreferences,
   });
   if (preference.isCodecAndRangePreferred(currentFormat)) {
     return currentFormat;
   }
 
-  const siblings = videoFormatVariants.filter(format =>
-    format.height === currentFormat.height
-    && format.fps === currentFormat.fps
-    && isPremiumFormat(format) === isPremiumFormat(currentFormat));
-  const sameCodecSiblings = siblings.filter(format => isSameVideoCodec({
-     mimeType: format.mimeType,
-     otherMimeType: currentFormat.mimeType 
-  }));
-  return pickBestByBitrate(siblings.filter(preference.isCodecAndRangePreferred))
-    ?? pickBestByBitrate(siblings.filter(preference.isWantedHdr))
-    ?? pickBestByBitrate(sameCodecSiblings.filter(preference.isRangePreferred))
-    ?? pickBestByBitrate(siblings.filter(preference.isCodecPreferred))
-    ?? currentFormat;
+  const siblings = listSameQualityFormats({
+    formats: videoFormatVariants,
+    format: currentFormat,
+  });
+  const sameCodecSiblings = siblings.filter((format) =>
+    isSameVideoCodec({
+      mimeType: format.mimeType,
+      otherMimeType: currentFormat.mimeType,
+    }),
+  );
+  return (
+    pickBestByBitrate(siblings.filter(preference.isCodecAndRangePreferred)) ??
+    pickBestByBitrate(siblings.filter(preference.isWantedHdr)) ??
+    pickBestByBitrate(sameCodecSiblings.filter(preference.isRangePreferred)) ??
+    pickBestByBitrate(siblings.filter(preference.isWantedSdr)) ??
+    pickBestByBitrate(siblings.filter(preference.isCodecPreferred)) ??
+    currentFormat
+  );
 }
 
 // Swaps video+audio picks for same-quality variants in the container's preferred
@@ -138,21 +184,27 @@ type AlignFormatsToContainerParams = Prettify<{
   codecPreferences: CodecPreferences;
 }>;
 export function alignFormatsToContainer({
-  videoData, videoFormat, audioFormat, targetExtension, codecPreferences
+  videoData,
+  videoFormat,
+  audioFormat,
+  targetExtension,
+  codecPreferences,
 }: AlignFormatsToContainerParams) {
   return {
     videoFormat: alignVideoFormatToExtension({
       videoFormatVariants: resolveVideoFormatVariants(videoData),
       currentFormat: videoFormat,
       targetExtension,
-      codecPreferences
+      codecPreferences,
     }),
-    audioFormat: audioFormat && alignAudioFormatToExtension({
-      audioFormats: videoData.audioFormats,
-      currentFormat: audioFormat,
-      targetExtension,
-      codecPreferences
-    })
+    audioFormat:
+      audioFormat &&
+      alignAudioFormatToExtension({
+        audioFormats: videoData.audioFormats,
+        currentFormat: audioFormat,
+        targetExtension,
+        codecPreferences,
+      }),
   };
 }
 
@@ -164,18 +216,22 @@ type ResolveOutputExtensionForFormatsParams = Prettify<{
   codecPreferences: CodecPreferences;
 }>;
 export function resolveOutputExtensionForFormats({
-  videoData, videoFormat, audioFormat, userExtension, codecPreferences
+  videoData,
+  videoFormat,
+  audioFormat,
+  userExtension,
+  codecPreferences,
 }: ResolveOutputExtensionForFormatsParams) {
   const aligned = alignFormatsToContainer({
     videoData,
     videoFormat,
     audioFormat,
     targetExtension: userExtension,
-    codecPreferences
+    codecPreferences,
   });
   return getOutputExtension({
     videoMimeType: aligned.videoFormat.mimeType,
     audioMimeType: (aligned.audioFormat ?? audioFormat).mimeType,
-    userExtension
+    userExtension,
   });
 }
