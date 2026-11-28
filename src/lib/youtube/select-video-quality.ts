@@ -153,11 +153,13 @@ export function selectVideoFormatForQuality({
       codecPreferences: options,
     }).isPreferred,
   );
-  const bestPreferredFormat = candidates.find((candidate) =>
-    preferredVariants.some(
+  function isPreferredQuality(candidate: AdaptiveFormatItem) {
+    return preferredVariants.some(
       (variant) => variant.height === candidate.height && variant.fps === candidate.fps,
-    ),
-  );
+    );
+  }
+
+  const bestPreferredFormat = candidates.find(isPreferredQuality);
   return bestPreferredFormat ?? candidates[0] ?? null;
 }
 
