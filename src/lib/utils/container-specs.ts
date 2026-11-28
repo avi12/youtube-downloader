@@ -214,15 +214,15 @@ export function isSameVideoCodec({ mimeType, otherMimeType }: { mimeType: string
 }
 
 const HDR_LABEL_SUFFIX = " HDR";
-const VP9_HDR_PROFILE = "02";
+const VP9_HDR_PROFILES = new Set([`${CODEC_VP9}.2`, `${CODEC_VP09}.02`]);
 const HDR_BIT_DEPTHS = new Set(["10", "12"]);
 
-// YouTube only serves 10-bit streams for HDR: VP9 profile 2 (vp09.02.*) and 10-bit AV1
+// YouTube only serves 10-bit streams for HDR: VP9 profile 2 (vp9.2 or vp09.02.*) and 10-bit AV1
 // (av01.0.xxM.10), the same rule yt-dlp uses
 function isHdrMimeType(mimeType: string) {
   const [, codecString = ""] = mimeType.match(/codecs="([^"]+)"/i) ?? [];
   const [codec, profile, , bitDepth] = codecString.toLowerCase().split(".");
-  const isVp9Hdr = codec === CODEC_VP09 && profile === VP9_HDR_PROFILE;
+  const isVp9Hdr = VP9_HDR_PROFILES.has(`${codec}.${profile}`);
   const isAv1Hdr = codec === CODEC_AV01 && HDR_BIT_DEPTHS.has(bitDepth ?? "");
   return isVp9Hdr || isAv1Hdr;
 }

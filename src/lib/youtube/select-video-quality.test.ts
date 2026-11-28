@@ -16,8 +16,8 @@ const AV1_HDR_2160 = {
 };
 const VP9_HDR_2160 = {
   itag: 337,
-  mimeType: 'video/webm; codecs="vp09.02.51.10.01.09.16.09.00"',
-  bitrate: 29_000_000,
+  mimeType: 'video/webm; codecs="vp9.2"',
+  bitrate: 31_000_000,
   height: 2160,
   fps: 60,
 };
@@ -43,7 +43,8 @@ const H264_SDR_1080 = {
   fps: 60,
 };
 
-const HDR_UPLOAD = [AV1_HDR_2160, VP9_HDR_2160, VP9_SDR_2160, VP9_HDR_1080, H264_SDR_1080];
+// In YouTube's order: by resolution, then bitrate
+const HDR_UPLOAD = [VP9_HDR_2160, AV1_HDR_2160, VP9_SDR_2160, VP9_HDR_1080, H264_SDR_1080];
 
 function selectItag({
   dynamicRange,
@@ -84,7 +85,7 @@ const SELECTION_CASES = [
       name: `HDR keeps the HDR stream in ${videoQualityMode} mode`,
       dynamicRange: DynamicRangePreference.Hdr,
       videoQualityMode,
-      expected: AV1_HDR_2160,
+      expected: VP9_HDR_2160,
     },
   ]),
   {
