@@ -1,6 +1,6 @@
 //! The one parser of a TCP port argument.
 
-use ytdl_dev_hot::types::Port;
+use ytdl_protocol::types::Port;
 
 /// A port number in `1..=65535`, for a clap `value_parser`.
 pub(crate) fn parse_port_number(raw: &str) -> Result<u16, String> {

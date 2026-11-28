@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::process::Command;
 use tokio::time::{timeout_at, Instant};
-use ytdl_dev_hot::driver::rdp::message::{
+use ytdl_protocol::driver::rdp::message::{
     encode_request, ActorId, Addon, EvaluateParameters, FrameTarget, GetWatcherParameters,
     NoParameters, PacketKind, RequestKind, ResultId,
 };
@@ -193,26 +193,6 @@ impl Rdp {
         limit: Duration,
     ) -> Result<Message> {
         let parameters = EvaluateParameters::new(text).not_eager();
-        self.evaluate_with(console, parameters, limit).await
-    }
-
-    /// Like [`Self::evaluate`], awaiting the promise the text resolves to (top-level `await`).
-    pub(crate) async fn evaluate_awaiting(
-        &mut self,
-        console: &ActorId,
-        text: &str,
-        limit: Duration,
-    ) -> Result<Message> {
-        let parameters = EvaluateParameters::new(text).not_eager().awaiting();
-        self.evaluate_with(console, parameters, limit).await
-    }
-
-    async fn evaluate_with(
-        &mut self,
-        console: &ActorId,
-        parameters: EvaluateParameters<'_>,
-        limit: Duration,
-    ) -> Result<Message> {
         let ack = self
             .request(console, RequestKind::EvaluateJsAsync, &parameters)
             .await?;

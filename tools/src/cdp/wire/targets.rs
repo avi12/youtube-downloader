@@ -1,8 +1,8 @@
 //! Which targets of the debug port the commands talk to.
 
 use clap::Args;
-use ytdl_dev_hot::driver::cdp::{CdpClient, CdpTarget, TargetKind};
-use ytdl_dev_hot::types::Port;
+use ytdl_protocol::driver::cdp::{CdpClient, CdpTarget, TargetKind};
+use ytdl_protocol::types::Port;
 
 use crate::port::parse_port_number;
 
@@ -105,7 +105,7 @@ pub(crate) async fn open_target(target: &CdpTarget) -> Result<Session> {
 
 #[cfg(test)]
 mod tests {
-    use ytdl_dev_hot::driver::cdp::TargetId;
+    use ytdl_protocol::driver::cdp::TargetId;
 
     use crate::cdp::wire::targets::*;
 

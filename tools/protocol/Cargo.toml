@@ -1,0 +1,29 @@
+[package]
+name = "ytdl-protocol"
+version = "0.1.0"
+description = "The browser debugging protocol pieces the YouTube Downloader tools speak: CDP targets and messages, RDP framing and messages"
+authors = ["Avi"]
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+name = "ytdl_protocol"
+path = "src/lib.rs"
+
+[dependencies]
+# TCP to the debug port, bounded by timeouts
+tokio = { version = "1", features = ["io-util", "net", "time"] }
+# Wire types of both protocols
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Typed errors for the library; the binary only prints them
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
+
+# avi12-lint:begin rust-config (generated from lint-config rust-config; edit avi12-rust.local.toml)
+[lints]
+workspace = true
+# avi12-lint:end

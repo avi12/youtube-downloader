@@ -4,7 +4,7 @@ use crate::firefox::rdp::client::*;
 
 #[test]
 fn the_rdp_port_skips_marionette_and_the_placeholder() {
-    assert_eq!(pick_rdp_port("2828\r\n9230\r\n6000\r\n7000"), Some(6000));
+    assert_eq!(pick_rdp_port("2829\r\n9230\r\n6000\r\n7000"), Some(6000));
 }
 
 #[test]

@@ -10,15 +10,15 @@ use clap::Subcommand;
 
 /// The extension's gecko id, which is also its add-on id in Firefox's protocols.
 pub(crate) const GECKO_ID: &str = "youtube-downloader@avi12.com";
-/// The port Firefox's Marionette server listens on unless told otherwise.
-pub(crate) const MARIONETTE_DEFAULT_PORT: u16 = 2828;
+/// The port the dev server prefers for its Firefox's Marionette server.
+pub(crate) const MARIONETTE_DEFAULT_PORT: u16 = 2829;
 
 /// Everything that can go wrong in a Firefox command.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum FirefoxError {
-    /// The shared RDP framing library failed.
+    /// The RDP framing library failed.
     #[error(transparent)]
-    Library(#[from] ytdl_dev_hot::Error),
+    Library(#[from] ytdl_protocol::Error),
     /// Reading or writing a socket or running a process failed.
     #[error("io: {0}")]
     Io(#[from] std::io::Error),

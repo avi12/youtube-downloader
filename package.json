@@ -7,8 +7,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "imports": {
-    "#scripts/*": "./scripts/*",
-    "#dev-server/*": "./dev-server/*"
+    "#scripts/*": "./scripts/*"
   },
   "scripts": {
     "dev": "bun run devtool dev",
@@ -28,12 +27,10 @@
     "postinstall": "wxt prepare",
     "lint": "avi12-lint",
     "compile": "tsrs --noEmit",
-    "assets:check": "tsrs --noEmit -p tools/assets/tsconfig.json",
     "svelte-check": "avi12-svelte-check --tsconfig ./tsconfig.json",
     "lint:fix": "avi12-lint --fix",
     "fallow": "fallow audit --base HEAD",
-    "dev-server:test": "cargo test --manifest-path dev-server/Cargo.toml",
-    "tools:test": "cargo test --manifest-path tools/Cargo.toml"
+    "tools:test": "cargo test --manifest-path tools/Cargo.toml --workspace"
   },
   "dependencies": {
     "@ffmpeg/core": "0.12.10",

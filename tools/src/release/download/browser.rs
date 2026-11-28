@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use tokio::time::sleep;
-use ytdl_dev_hot::driver::cdp::{CdpClient, CdpTarget, TargetKind};
-use ytdl_dev_hot::types::Port;
+use ytdl_protocol::driver::cdp::{CdpClient, CdpTarget, TargetKind};
+use ytdl_protocol::types::Port;
 
 use crate::cdp::wire::{evaluate_on, open_target, CdpError, Method, ReloadParameters};
 use crate::release::ReleaseError;

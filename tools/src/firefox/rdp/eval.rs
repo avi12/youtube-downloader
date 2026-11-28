@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use clap::Args;
 use serde::Deserialize;
-use ytdl_dev_hot::driver::rdp::message::{ActorId, NoParameters, RequestKind};
+use ytdl_protocol::driver::rdp::message::{ActorId, NoParameters, RequestKind};
 
 use crate::firefox::rdp::client::{find_rdp_port, truncate, Rdp, DEFAULT_REPLY_TIMEOUT};
 use crate::firefox::rdp::replies::TabList;

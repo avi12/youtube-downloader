@@ -12,7 +12,7 @@ use std::time::Duration;
 use clap::Args as ClapArgs;
 use serde::Serialize;
 use tokio::time::Instant;
-use ytdl_dev_hot::types::Port;
+use ytdl_protocol::types::Port;
 
 use self::browser::Browser;
 use self::flow::Failure;

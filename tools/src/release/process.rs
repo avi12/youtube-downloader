@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 
 use thiserror::Error;
-use tokio::process::{Child, Command};
+use tokio::process::Command;
 
 const BUN_PROGRAM: &str = "bun";
 /// The extensions Windows runs directly, in the order `CreateProcess` would prefer them.
@@ -70,7 +70,6 @@ pub(crate) struct Invocation {
     program: OsString,
     args: Vec<OsString>,
     directory: Option<PathBuf>,
-    environment: Vec<(OsString, OsString)>,
 }
 
 impl Invocation {
@@ -80,7 +79,6 @@ impl Invocation {
             program: program.into(),
             args: Vec::new(),
             directory: None,
-            environment: Vec::new(),
         }
     }
 
@@ -113,12 +111,6 @@ impl Invocation {
         self
     }
 
-    /// Sets one environment variable for the program.
-    pub(crate) fn env(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {
-        self.environment.push((name.into(), value.into()));
-        self
-    }
-
     fn command_line(&self) -> String {
         std::iter::once(&self.program)
             .chain(&self.args)
@@ -129,9 +121,7 @@ impl Invocation {
 
     fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
-        command
-            .args(&self.args)
-            .envs(self.environment.iter().cloned());
+        command.args(&self.args);
         if let Some(directory) = &self.directory {
             command.current_dir(directory);
         }
@@ -203,15 +193,6 @@ impl Invocation {
         })
     }
 
-    /// Starts the program and keeps it running; dropping the handle kills it.
-    pub(crate) fn spawn_kill_on_drop(&self) -> Result<Child, ProcessError> {
-        self.command()
-            .stdin(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|source| self.spawn_error(source))
-    }
-
     /// Starts the program and leaves it running on its own, with no stdio.
     pub(crate) fn spawn_detached(&self) -> Result<(), ProcessError> {
         self.command()
@@ -261,21 +242,5 @@ mod tests {
     async fn a_missing_program_is_a_spawn_error() {
         let outcome = Invocation::new("ytdl-no-such-program").capture().await;
         assert!(matches!(outcome, Err(ProcessError::Spawn { .. })));
-    }
-}
-
-#[cfg(test)]
-mod environment_tests {
-    use crate::release::process::*;
-
-    #[test]
-    fn an_environment_variable_reaches_the_command() {
-        let invocation = Invocation::new("program").env("YTDL_SEAM", "1");
-        let command = invocation.command();
-        let found = command
-            .as_std()
-            .get_envs()
-            .any(|(name, value)| name == "YTDL_SEAM" && value == Some(OsStr::new("1")));
-        assert!(found);
     }
 }

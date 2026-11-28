@@ -10,11 +10,11 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
-use ytdl_dev_hot::driver::cdp::protocol::{encode_command, EvaluateParameters, Incoming, Method};
-use ytdl_dev_hot::driver::cdp::CdpTarget;
+use ytdl_protocol::driver::cdp::protocol::{encode_command, EvaluateParameters, Incoming, Method};
+use ytdl_protocol::driver::cdp::CdpTarget;
 
 use crate::cdp::wire::error::{CdpError, Result};
-use crate::cdp::wire::events::{Event, ExceptionDetails, ExecutionContext};
+use crate::cdp::wire::events::{Event, ExceptionDetails};
 use crate::cdp::wire::targets::open_target;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -26,14 +26,11 @@ struct ErrorBody {
     message: String,
 }
 
-/// A value or an object living in the page.
+/// A value living in the page.
 #[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct RemoteObject {
     /// The value, when it was asked by value: arbitrary page data.
     pub(crate) value: Option<Value>,
-    /// The handle, when the object stays in the page.
-    pub(crate) object_id: Option<String>,
 }
 
 /// The result of `Runtime.evaluate`.
@@ -65,22 +62,11 @@ impl Evaluation {
     }
 }
 
-/// One evaluation in an execution context.
-pub(crate) struct ContextEvaluation<'a> {
-    /// The expression to evaluate.
-    pub(crate) expression: &'a str,
-    /// The context to evaluate it in.
-    pub(crate) context_id: u64,
-    /// Keeps the result as a remote object of this group instead of returning its value.
-    pub(crate) group: Option<&'a str>,
-}
-
 /// One `DevTools` session.
 pub(crate) struct Session {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     next_id: u64,
     queued: VecDeque<Event>,
-    contexts: Vec<ExecutionContext>,
     reply_timeout: Duration,
 }
 
@@ -94,7 +80,6 @@ impl Session {
             socket,
             next_id: 1,
             queued: VecDeque::new(),
-            contexts: Vec::new(),
             reply_timeout: DEFAULT_REPLY_TIMEOUT,
         })
     }
@@ -136,26 +121,17 @@ impl Session {
                 }
                 return Ok(frame.result.unwrap_or(Value::Null));
             }
-            let event = self.absorb(frame);
-            self.queued.extend(event);
+            self.queued.extend(Self::absorb(frame));
         }
     }
 
-    /// Parses an event frame; the session keeps the execution contexts it sees and hands out the rest.
-    fn absorb(&mut self, frame: Incoming) -> Option<Event> {
+    /// Parses an event frame, leaving out the execution contexts `Runtime.enable` announces.
+    fn absorb(frame: Incoming) -> Option<Event> {
         let event = frame
             .method
             .and_then(|name| Event::parse(&name, frame.parameters))?;
-        let Event::ExecutionContextCreated(context) = event else {
-            return Some(event);
-        };
-        self.contexts.push(context);
-        None
-    }
-
-    /// The execution contexts announced so far (`Runtime.enable` replays the existing ones).
-    pub(crate) fn execution_contexts(&self) -> &[ExecutionContext] {
-        &self.contexts
+        let is_announcement = matches!(event, Event::ExecutionContextCreated(_));
+        (!is_announcement).then_some(event)
     }
 
     async fn read_frame(&mut self) -> Result<Incoming> {
@@ -178,7 +154,7 @@ impl Session {
                 Err(CdpError::Closed) => return Ok(None),
                 Err(error) => return Err(error),
             };
-            let event = self.absorb(frame);
+            let event = Self::absorb(frame);
             if event.is_some() {
                 return Ok(event);
             }
@@ -189,17 +165,6 @@ impl Session {
     pub(crate) async fn evaluate_raw(&mut self, expression: &str) -> Result<Value> {
         let parameters = EvaluateParameters::awaited(expression);
         self.call(Method::RuntimeEvaluate, &parameters).await
-    }
-
-    /// `Runtime.evaluate` in one context, by value or as a remote object in an object group.
-    pub(crate) async fn evaluate_in(
-        &mut self,
-        request: ContextEvaluation<'_>,
-    ) -> Result<EvaluateReply> {
-        let parameters =
-            EvaluateParameters::in_context(request.expression, request.context_id, request.group);
-        let reply = self.call(Method::RuntimeEvaluate, &parameters).await?;
-        Ok(serde_json::from_value(reply)?)
     }
 
     /// `Runtime.evaluate`, with the value and the exception split apart.

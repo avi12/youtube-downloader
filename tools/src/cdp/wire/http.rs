@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use serde::Deserialize;
-use ytdl_dev_hot::driver::cdp::{debug_port_request, Verb};
-use ytdl_dev_hot::types::Port;
-use ytdl_dev_hot::Error;
+use ytdl_protocol::driver::cdp::{debug_port_request, Verb};
+use ytdl_protocol::types::Port;
+use ytdl_protocol::Error;
 
 use crate::cdp::wire::error::{CdpError, Result};
 
@@ -39,23 +39,6 @@ async fn get(port: u16, path: &str) -> Result<String> {
         outcome = send(port, Verb::Get, path).await;
     }
     outcome
-}
-
-/// A tab opened through `/json/new`.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct NewTab {
-    /// The id to close it with.
-    pub(crate) id: String,
-    /// Where to open a session on it.
-    pub(crate) web_socket_debugger_url: String,
-}
-
-/// Opens a tab on `url` (`PUT /json/new?<url>`).
-pub(crate) async fn open_tab(port: u16, url: &str) -> Result<NewTab> {
-    Ok(serde_json::from_str(
-        &send(port, Verb::Put, &format!("/json/new?{url}")).await?,
-    )?)
 }
 
 /// The browser-level WebSocket URL (`/json/version`).

@@ -6,7 +6,7 @@ use clap::Args;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::time::Instant;
-use ytdl_dev_hot::driver::rdp::message::{
+use ytdl_protocol::driver::rdp::message::{
     PacketKind, RequestKind, ResourceType, WatchTargetsParameters,
 };
 

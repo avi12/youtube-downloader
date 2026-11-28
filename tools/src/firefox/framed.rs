@@ -8,7 +8,7 @@ use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
-use ytdl_dev_hot::driver::rdp::{encode_packet, PacketDecoder};
+use ytdl_protocol::driver::rdp::{encode_packet, PacketDecoder};
 
 use crate::firefox::{FirefoxError, Result};
 

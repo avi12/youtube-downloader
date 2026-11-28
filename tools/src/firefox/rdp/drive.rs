@@ -6,7 +6,7 @@ use std::time::Duration;
 use clap::{Args, Subcommand};
 use serde::Serialize;
 use serde_json::{json, Value};
-use ytdl_dev_hot::driver::rdp::message::{
+use ytdl_protocol::driver::rdp::message::{
     ActorId, FrameTarget, RequestKind, WatchTargetsParameters,
 };
 

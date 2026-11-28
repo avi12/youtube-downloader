@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use clap::Subcommand;
 use serde_json::{json, Value};
-use ytdl_dev_hot::driver::cdp::CdpTarget;
+use ytdl_protocol::driver::cdp::CdpTarget;
 
 use crate::cdp::script;
 use crate::cdp::wire::{

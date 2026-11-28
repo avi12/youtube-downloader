@@ -8,7 +8,7 @@ use base64::Engine;
 use clap::Subcommand;
 use serde::{Deserialize, Serialize};
 use tokio::fs;
-use ytdl_dev_hot::driver::cdp::{CdpTarget, TargetKind};
+use ytdl_protocol::driver::cdp::{CdpTarget, TargetKind};
 
 use crate::cdp::wire::EXTENSION_ID;
 use crate::cdp::wire::{

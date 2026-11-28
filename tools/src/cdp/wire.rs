@@ -7,12 +7,12 @@ mod http;
 mod session;
 mod targets;
 
-pub(crate) use ytdl_dev_hot::driver::cdp::protocol::{Method, NoParameters};
+pub(crate) use ytdl_protocol::driver::cdp::protocol::{Method, NoParameters};
 
 pub(crate) use self::error::{CdpError, Result};
-pub(crate) use self::events::{render, ContextKind, Style, DUMP, MONITOR, SW_LOGS};
-pub(crate) use self::http::{browser_websocket_url, close_target, open_tab};
-pub(crate) use self::session::{evaluate_on, ContextEvaluation, RemoteObject, Session};
+pub(crate) use self::events::{render, Style, DUMP, MONITOR, SW_LOGS};
+pub(crate) use self::http::{browser_websocket_url, close_target};
+pub(crate) use self::session::{evaluate_on, Session};
 pub(crate) use self::targets::{open_target, PortArg, Targets, Wanted, EXTENSION_ID};
 
 /// The parameters of `Page.reload`.

@@ -52,7 +52,7 @@ pub(crate) async fn reload(port: PortArg) -> Result<()> {
     Ok(())
 }
 
-async fn reload_page(target: &ytdl_dev_hot::driver::cdp::CdpTarget) -> Result<()> {
+async fn reload_page(target: &ytdl_protocol::driver::cdp::CdpTarget) -> Result<()> {
     let mut session = open_target(target)
         .await?
         .with_reply_timeout(BISECT_REPLY_TIMEOUT);

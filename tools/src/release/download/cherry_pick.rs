@@ -7,11 +7,10 @@ use std::time::Duration;
 use clap::Args as ClapArgs;
 use serde::Serialize;
 use tokio::time::sleep;
-use ytdl_dev_hot::driver::cdp::CdpClient;
-use ytdl_dev_hot::driver::BrowserDriver;
-use ytdl_dev_hot::types::Port;
+use ytdl_protocol::types::Port;
 
 use crate::port::parse_port;
+use crate::release::download::browser::Browser;
 use crate::release::download::log::log;
 use crate::release::download::{verify, Args as VerifyArgs, Report};
 use crate::release::process::{Captured, Invocation, ProcessError};
@@ -136,14 +135,13 @@ async fn first_error_lines(args: &[&str], count: usize) -> Result<(bool, String)
 }
 
 async fn verify_pick(args: &Args) -> Report {
-    let browser = CdpClient::new(args.port);
     log(&format!(
         "waiting {}ms for dev-server rebuild...",
         REBUILD_WAIT.as_millis()
     ))
     .await;
     sleep(REBUILD_WAIT).await;
-    browser.reload_youtube_tabs().await.ok();
+    Browser::new(args.port).reload_watch_tab().await;
     sleep(RELOAD_SETTLE).await;
     log("running verify-download...").await;
     verify(&VerifyArgs {

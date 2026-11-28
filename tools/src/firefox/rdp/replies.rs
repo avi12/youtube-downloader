@@ -1,9 +1,9 @@
-//! The replies only these commands read; the forms shared with the sidecar live in its
-//! `driver::rdp::message`. Firefox sends more than is read here, so unknown fields are ignored.
+//! The replies only these commands read; the wire forms of requests and targets live in the
+//! protocol library's `driver::rdp::message`. Firefox sends more than is read here, so unknown fields are ignored.
 
 use serde::Deserialize;
 use serde_json::Value;
-use ytdl_dev_hot::driver::rdp::message::{ActorForm, ActorId, Addon, FrameTarget, PacketKind};
+use ytdl_protocol::driver::rdp::message::{ActorForm, ActorId, Addon, FrameTarget, PacketKind};
 
 /// One entry of `listTabs`.
 #[derive(Debug, Default, Deserialize)]
@@ -44,13 +44,6 @@ pub(crate) struct WatcherEvent {
     pub(crate) actor: Option<ActorId>,
 }
 
-/// The reply to `getProcess`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub(crate) struct ProcessReply {
-    pub(crate) process_descriptor: Option<ActorForm>,
-}
-
 /// An `evaluationResult`. Both fields are arbitrary page data.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -79,13 +72,7 @@ mod tests {
     }
 
     #[test]
-    fn a_process_reply_names_its_descriptor_and_a_target_its_console() {
-        let process: ProcessReply =
-            serde_json::from_value(json!({"processDescriptor": {"actor": "p1"}})).unwrap();
-        assert_eq!(
-            process.process_descriptor.unwrap().actor,
-            Some(ActorId::new("p1"))
-        );
+    fn a_target_names_its_console() {
         let target: TargetReply =
             serde_json::from_value(json!({"process": {"consoleActor": "c1"}})).unwrap();
         assert_eq!(

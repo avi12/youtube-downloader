@@ -41,9 +41,9 @@ pub(crate) enum ReleaseError {
     /// A CDP session failed.
     #[error(transparent)]
     Cdp(#[from] CdpError),
-    /// The shared CDP library failed.
+    /// The CDP protocol library failed.
     #[error(transparent)]
-    Library(#[from] ytdl_dev_hot::Error),
+    Library(#[from] ytdl_protocol::Error),
     /// Reading or writing a file failed.
     #[error("io: {0}")]
     Io(#[from] std::io::Error),

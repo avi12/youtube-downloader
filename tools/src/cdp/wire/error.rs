@@ -7,7 +7,7 @@ use thiserror::Error;
 pub(crate) enum CdpError {
     /// The shared CDP library failed.
     #[error(transparent)]
-    Library(#[from] ytdl_dev_hot::Error),
+    Library(#[from] ytdl_protocol::Error),
     /// A socket or file failed.
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
