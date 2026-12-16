@@ -8,6 +8,8 @@ import { DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
 import { fetchAudioViaSabrStream } from "@/lib/youtube/sabr/download";
 import { DownloadType, StreamType } from "@/types";
 
+const SABR_AUDIO_EMPTY_ERROR = "SABR returned no audio";
+
 type AudioSabrData = OffscreenProtocolMap[typeof OffscreenMessageType.DownloadAudioViaSabr];
 
 function makeFetch() {
@@ -42,6 +44,10 @@ export async function handleOffscreenAudioDownload(data: AudioSabrData) {
         });
       }
     });
+
+    if (iChunk === 0) {
+      throw new Error(SABR_AUDIO_EMPTY_ERROR);
+    }
 
     handleProcessStreamChunk({
       videoId,
