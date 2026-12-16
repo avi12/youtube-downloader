@@ -1,10 +1,27 @@
-import { reportDownloadFailed } from "@/layers/background/download/background-downloader";
+import { handleTerminalFailure, reportDownloadFailed } from "@/layers/background/download/background-downloader";
 import { awaitVideoComplete } from "@/layers/background/queue/sequential-queue";
 import { MessageType, sendMessageToTab } from "@/lib/messaging/messaging";
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import type { DownloadRequest, Prettify } from "@/types";
 
 const log = createLogger(LogScope.Background);
+
+// A video that stops making progress fails on its own, so the rest of the playlist carries on
+async function awaitItemOutcome({ item, tabId }: {
+  item: DownloadRequest;
+  tabId: number;
+}) {
+  try {
+    await awaitVideoComplete({ videoId: item.videoId });
+  } catch (error) {
+    log.warn("Playlist item stalled:", item.videoId, error);
+    await handleTerminalFailure({
+      videoId: item.videoId,
+      tabId,
+      request: item
+    });
+  }
+}
 
 type DispatchParams = Prettify<{
   items: DownloadRequest[];
@@ -41,7 +58,10 @@ export async function dispatchSequentially({ items, tabId, signal }: DispatchPar
     }
 
     if (isTriggered) {
-      await awaitVideoComplete({ videoId: item.videoId });
+      await awaitItemOutcome({
+        item,
+        tabId
+      });
     }
   }
 }
@@ -76,7 +96,10 @@ export async function dispatchParallel({ items, tabId, signal }: DispatchParams)
         return;
       }
 
-      await awaitVideoComplete({ videoId: item.videoId });
+      await awaitItemOutcome({
+        item,
+        tabId
+      });
     })
   );
 }

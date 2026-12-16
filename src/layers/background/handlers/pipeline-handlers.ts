@@ -1,4 +1,4 @@
-import { touchVideoActivity } from "@/layers/background/queue/sequential-queue";
+import { touchVideoActivity, VideoPhase } from "@/layers/background/queue/sequential-queue";
 import { enqueueToPopupList, removeFromPopupList } from "@/layers/background/queue/popup-list";
 import { resolveTabId } from "@/layers/background/queue/tab-tracker";
 import { registerRecentDownloadHandlers } from "@/layers/background/recent/recent-downloads";
@@ -68,6 +68,10 @@ export function registerPipelineHandlers() {
   });
 
   onMessage(MessageType.PipelineStart, async ({ data }) => {
+    touchVideoActivity({
+      videoId: data.videoId,
+      phase: VideoPhase.Processing
+    });
     const isCancelled = isVideoCancelled(data.videoId);
     if (!isCancelled) {
       muxCancelledVideoIds.delete(data.videoId);
@@ -92,7 +96,10 @@ export function registerPipelineHandlers() {
   });
 
   onMessage(MessageType.PipelineProgress, async ({ data }) => {
-    touchVideoActivity(data.videoId);
+    touchVideoActivity({
+      videoId: data.videoId,
+      phase: VideoPhase.Processing
+    });
     const { videoId, progress, progressType, tabId } = data;
     if (isVideoCancelled(videoId)) {
       return;

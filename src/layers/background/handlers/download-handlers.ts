@@ -16,7 +16,7 @@ import {
 import { clearIframeAutoRetry } from "@/layers/background/download/iframe-auto-retries";
 import { handleIframeFallback } from "@/layers/background/download/iframe-fallback";
 import { enqueueToPopupList, removeFromPopupList } from "@/layers/background/queue/popup-list";
-import { signalVideoComplete, touchVideoActivity } from "@/layers/background/queue/sequential-queue";
+import { signalVideoComplete, touchVideoActivity, VideoPhase } from "@/layers/background/queue/sequential-queue";
 import { cancelDownloads, getTabIdsForVideo, trackVideoForTab } from "@/layers/background/queue/tab-tracker";
 import { notifyWatchTabsOnComplete, trackDownloadCompleteOnce } from "@/layers/background/recent/recent-downloads";
 import { addMuxCancelledVideoIds, markVideosCancelled } from "./pipeline-handlers";
@@ -304,7 +304,10 @@ export function registerDownloadHandlers() {
   });
 
   onMessage(MessageType.ForwardProgressUpdate, async ({ data }) => {
-    touchVideoActivity(data.videoId);
+    touchVideoActivity({
+      videoId: data.videoId,
+      phase: data.progressType === ProgressType.FFmpeg ? VideoPhase.Processing : VideoPhase.Capture
+    });
     const { tabId, ...progressData } = data;
     if (isVideoCancelled(progressData.videoId)) {
       return;
@@ -340,7 +343,10 @@ export function registerDownloadHandlers() {
   });
 
   onMessage(MessageType.ReportPageProgress, async ({ data, sender }) => {
-    touchVideoActivity(data.videoId);
+    touchVideoActivity({
+      videoId: data.videoId,
+      phase: VideoPhase.Capture
+    });
 
     if (isVideoCancelled(data.videoId)) {
       return;

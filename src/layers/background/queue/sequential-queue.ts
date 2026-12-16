@@ -1,14 +1,23 @@
-// Counted from the last sign of progress: parallel 4K downloads take longer than this in total
-const MAX_VIDEO_IDLE_MS = 10 * 60 * 1_000;
+export enum VideoPhase {
+  Capture = "capture",
+  Processing = "processing"
+}
+
+// Counted from the last sign of progress. A capture reports bytes steadily, while a processed video
+// may wait silently behind other FFmpeg jobs, so it gets a much longer window
+const MAX_IDLE_MS_BY_PHASE: Record<VideoPhase, number> = {
+  [VideoPhase.Capture]: 90 * 1_000,
+  [VideoPhase.Processing]: 10 * 60 * 1_000
+};
 
 const completionCallbacks = new Map<string, Set<() => void>>();
 
-const activityCallbacks = new Map<string, Set<() => void>>();
+const activityCallbacks = new Map<string, Set<(phase: VideoPhase) => void>>();
 
-function addCallback({ callbacks, videoId, callback }: {
-  callbacks: Map<string, Set<() => void>>;
+function addCallback<T extends unknown[]>({ callbacks, videoId, callback }: {
+  callbacks: Map<string, Set<(...args: T) => void>>;
   videoId: string;
-  callback: () => void;
+  callback: (...args: T) => void;
 }) {
   const videoCallbacks = callbacks.get(videoId) ?? new Set();
   videoCallbacks.add(callback);
@@ -35,12 +44,12 @@ export async function awaitVideoComplete({ videoId, signal }: {
       removeActivity();
     }
 
-    function restartTimeout() {
+    function restartTimeout(phase: VideoPhase) {
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => {
         settle();
         reject(new Error(`Download timed out: ${videoId}`));
-      }, MAX_VIDEO_IDLE_MS);
+      }, MAX_IDLE_MS_BY_PHASE[phase]);
     }
 
     const removeCompletion = addCallback({
@@ -56,7 +65,7 @@ export async function awaitVideoComplete({ videoId, signal }: {
       videoId,
       callback: restartTimeout
     });
-    restartTimeout();
+    restartTimeout(VideoPhase.Capture);
     signal?.addEventListener("abort", () => {
       settle();
       reject(signal.reason);
@@ -64,9 +73,12 @@ export async function awaitVideoComplete({ videoId, signal }: {
   });
 }
 
-export function touchVideoActivity(videoId: string) {
+export function touchVideoActivity({ videoId, phase }: {
+  videoId: string;
+  phase: VideoPhase;
+}) {
   for (const callback of activityCallbacks.get(videoId) ?? []) {
-    callback();
+    callback(phase);
   }
 }
 

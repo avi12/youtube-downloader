@@ -399,8 +399,10 @@ export { dropPendingRetry, reportDownloadFailed };
 type HandleTerminalFailureParams = Prettify<{
   videoId: string;
   tabId: number;
+  // For a download the page ran, which the background holds no request of its own for
+  request?: DownloadRequest;
 }>;
-export async function handleTerminalFailure({ videoId, tabId }: HandleTerminalFailureParams) {
+export async function handleTerminalFailure({ videoId, tabId, request }: HandleTerminalFailureParams) {
   if (isVideoCancelled(videoId)) {
     clearCancelledVideo(videoId);
     clearAutoRetryCounter(videoId);
@@ -424,9 +426,10 @@ export async function handleTerminalFailure({ videoId, tabId }: HandleTerminalFa
   clearAutoRetryCounter(videoId);
   inFlightDownloads.delete(videoId);
 
-  if (inFlight) {
+  const failedRequest = inFlight?.request ?? request;
+  if (failedRequest) {
     reportPlaylistBundleFailure({
-      request: inFlight.request,
+      request: failedRequest,
       tabId: effectiveTabId
     });
   }
