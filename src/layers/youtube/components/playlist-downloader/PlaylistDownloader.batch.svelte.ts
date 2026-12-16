@@ -45,18 +45,27 @@ export function createBatchDownloadState({
   let currentZipBundleId = $state<string | null>(null);
 
   const batchDoneIds = new SvelteSet<string>();
+  // The background marks every queued video as downloading before any work starts, so a
+  // finished entry seen earlier is left over from a previous download and doesn't count
+  const batchStartedIds = new SvelteSet<string>();
 
   $effect(() => {
-    for (const request of activeDownloadRequests) {
-      const isAlreadyDone = batchDoneIds.has(request.videoId);
+    for (const { videoId } of activeDownloadRequests) {
+      const isAlreadyDone = batchDoneIds.has(videoId);
       if (isAlreadyDone) {
         continue;
       }
 
-      const entry = statusProgressSignal.value[request.videoId];
-      const isTerminal = !entry || entry.isDone || entry.isFailed;
-      if (isTerminal) {
-        batchDoneIds.add(request.videoId);
+      const entry = statusProgressSignal.value[videoId];
+      const isInProgress = !!entry?.isDownloading && !entry.isDone && !entry.isFailed;
+      if (isInProgress) {
+        batchStartedIds.add(videoId);
+        continue;
+      }
+
+      const isStarted = batchStartedIds.has(videoId);
+      if (isStarted) {
+        batchDoneIds.add(videoId);
       }
     }
   });
@@ -104,6 +113,7 @@ export function createBatchDownloadState({
     batchCanceledIds.clear();
     totalCount = videos.length;
     batchDoneIds.clear();
+    batchStartedIds.clear();
 
     for (const video of videos) {
       batchVideoIds.add(video.videoId);
