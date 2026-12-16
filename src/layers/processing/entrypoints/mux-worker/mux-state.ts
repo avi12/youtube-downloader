@@ -55,7 +55,12 @@ export function tryRmdir(path: string) {
   } catch { /* no-op */ }
 }
 
+// Re-sent this often while FFmpeg logs, so the host can tell a long run from a hung one
+const PROGRESS_HEARTBEAT_MS = 5_000;
+let lastProgressSentAt = 0;
+
 function reportFFmpegProgress(value: number) {
+  lastProgressSentAt = Date.now();
   state.portReceiver?.send(WorkerMessageType.Progress, {
     videoId: state.currentVideoId,
     progress: Math.max(0, Math.min(value, MAX_PROGRESS_BEFORE_DONE)),
@@ -107,7 +112,7 @@ function reportLogProgress(timeTimecode: string) {
   reportFFmpegProgress(value);
 }
 
-export function trackFFmpegProgressFromLog(message: string) {
+function trackProgressValue(message: string) {
   if (updateMuxDuration(message)) {
     return;
   }
@@ -115,6 +120,15 @@ export function trackFFmpegProgressFromLog(message: string) {
   const timeTimecode = message.match(/\btime=\s*(\d+:\d+:\d+(?:\.\d+)?)/)?.[1];
   if (timeTimecode) {
     reportLogProgress(timeTimecode);
+  }
+}
+
+export function trackFFmpegProgressFromLog(message: string) {
+  trackProgressValue(message);
+
+  const isHeartbeatDue = Date.now() - lastProgressSentAt >= PROGRESS_HEARTBEAT_MS;
+  if (isHeartbeatDue) {
+    reportFFmpegProgress(Math.max(lastReportedProgress, state.progressOffset));
   }
 }
 

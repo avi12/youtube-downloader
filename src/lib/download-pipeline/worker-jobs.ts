@@ -3,47 +3,85 @@ import { enqueueMuxJob } from "./mux-queue";
 import type { EmbedMetadataJob, MuxVideoAudioJob, TranscodeAudioJob, TranscodeFileJob } from "./mux-worker-types";
 import { WorkerMessageType } from "./mux-worker-types";
 import type { HostWorkerPort } from "./worker-port-host";
+import type { ResponseHandlerMap } from "./worker-port-types";
 import { MessageType, sendMessage } from "@/lib/messaging/messaging";
+import { createStallChecker } from "@/lib/utils/stream-stall";
 import type { Prettify } from "@/types";
 
-let workerPort: HostWorkerPort | null = null;
-let pendingJobReject: ((event: Error) => void) | null = null;
+// The worker reports progress every few seconds while FFmpeg runs, so this much silence means it hung
+const WORKER_STALL_TIMEOUT_MS = 120_000;
+const WORKER_STALLED_ERROR = "The FFmpeg worker stopped responding";
 
-export function setWorkerPort(port: HostWorkerPort) {
-  workerPort = port;
+type WorkerConnection = Prettify<{
+  port: Promise<HostWorkerPort>;
+  onStall: () => void;
+}>;
+
+let connection: WorkerConnection | null = null;
+let pendingJobReject: ((error: Error) => void) | null = null;
+
+export function setWorkerConnection(nextConnection: WorkerConnection) {
+  connection = nextConnection;
 }
 
 export function getPendingJobReject() {
   return pendingJobReject;
 }
 
-interface RunWorkerJobParams<T> {
+type JobOutcome<T> = Prettify<{
+  finish: (value: T) => void;
+  fail: (error: Error) => void;
+}>;
+
+type ResultHandlers = Pick<ResponseHandlerMap, typeof WorkerMessageType.Result | typeof WorkerMessageType.ResultFile>;
+
+type RunWorkerJobParams<T> = Prettify<{
   send: (port: HostWorkerPort) => void;
-  transform: (data: ArrayBuffer | null) => T;
-}
-export function runWorkerJob<T>({
-  send,
-  transform
-}: RunWorkerJobParams<T>) {
+  buildResultHandlers: (outcome: JobOutcome<T>) => ResultHandlers;
+}>;
+async function runWorkerJob<T>({ send, buildResultHandlers }: RunWorkerJobParams<T>) {
+  const activeConnection = connection;
+  if (!activeConnection) {
+    throw new Error("Mux worker not initialized");
+  }
+
+  const port = await activeConnection.port;
   return new Promise<T>((resolve, reject) => {
-    const isWorkerMissing = !workerPort;
-    if (isWorkerMissing) {
-      reject(new Error("Mux worker not initialized"));
-      return;
+    const stall = createStallChecker({
+      timeoutMs: WORKER_STALL_TIMEOUT_MS,
+      onStall() {
+        fail(new Error(WORKER_STALLED_ERROR));
+        activeConnection.onStall();
+      }
+    });
+
+    function settle() {
+      stall.clear();
+      pendingJobReject = null;
     }
 
-    pendingJobReject = reject;
+    function finish(value: T) {
+      settle();
+      resolve(value);
+    }
 
-    required(workerPort).onMessage({
-      [WorkerMessageType.Result]({ data }) {
-        pendingJobReject = null;
-        resolve(transform(data));
-      },
+    function fail(error: Error) {
+      settle();
+      reject(error);
+    }
+
+    pendingJobReject = fail;
+
+    port.onMessage({
+      ...buildResultHandlers({
+        finish,
+        fail
+      }),
       [WorkerMessageType.Error]({ message }) {
-        pendingJobReject = null;
-        reject(new Error(message));
+        fail(new Error(message));
       },
       [WorkerMessageType.Progress]({ videoId, progress, progressType, tabId }) {
+        stall.touch();
         sendMessage(MessageType.PipelineProgress, {
           videoId,
           progress,
@@ -53,7 +91,7 @@ export function runWorkerJob<T>({
       }
     });
 
-    send(required(workerPort));
+    send(port);
   });
 }
 
@@ -75,35 +113,11 @@ export function runMuxVideoAudio({ videoId, job }: RunMuxVideoAudioParams) {
   return enqueueMuxJob({
     videoId,
     run: () =>
-      new Promise<File>((resolve, reject) => {
-        const isWorkerMissing = !workerPort;
-        if (isWorkerMissing) {
-          reject(new Error("Mux worker not initialized"));
-          return;
-        }
-
-        pendingJobReject = reject;
-
-        required(workerPort).onMessage({
-          [WorkerMessageType.ResultFile]({ data }) {
-            pendingJobReject = null;
-            resolve(data);
-          },
-          [WorkerMessageType.Error]({ message }) {
-            pendingJobReject = null;
-            reject(new Error(message));
-          },
-          [WorkerMessageType.Progress]({ videoId: progressVideoId, progress, progressType, tabId }) {
-            sendMessage(MessageType.PipelineProgress, {
-              videoId: progressVideoId,
-              progress,
-              progressType,
-              tabId
-            }).catch(() => {});
-          }
-        });
-
-        required(workerPort).send(WorkerMessageType.MuxVideoAudio, { job }, transferables);
+      runWorkerJob<File>({
+        send: port => port.send(WorkerMessageType.MuxVideoAudio, { job }, transferables),
+        buildResultHandlers: ({ finish }) => ({
+          [WorkerMessageType.ResultFile]: ({ data }) => finish(data)
+        })
       })
   });
 }
@@ -118,7 +132,9 @@ export function runEmbedMetadata({ videoId, job }: RunEmbedMetadataParams) {
     run: () =>
       runWorkerJob<Uint8Array>({
         send: port => port.send(WorkerMessageType.EmbedMetadata, { job }, [job.audioData]),
-        transform: data => new Uint8Array(data ?? new ArrayBuffer(0))
+        buildResultHandlers: ({ finish }) => ({
+          [WorkerMessageType.Result]: ({ data }) => finish(new Uint8Array(data ?? new ArrayBuffer(0)))
+        })
       })
   });
 }
@@ -133,14 +149,16 @@ export function runTranscodeAudio({ videoId, job }: RunTranscodeAudioParams) {
     run: () =>
       runWorkerJob<Uint8Array>({
         send: port => port.send(WorkerMessageType.TranscodeAudio, { job }, [job.audioData]),
-        transform(data) {
-          const isDataMissing = !data;
-          if (isDataMissing) {
-            throw new Error("Worker returned no data for transcodeAudio");
-          }
+        buildResultHandlers: ({ finish, fail }) => ({
+          [WorkerMessageType.Result]({ data }) {
+            if (!data) {
+              fail(new Error("Worker returned no data for transcodeAudio"));
+              return;
+            }
 
-          return new Uint8Array(data);
-        }
+            finish(new Uint8Array(data));
+          }
+        })
       })
   });
 }
@@ -155,7 +173,9 @@ export function runTranscodeFile({ videoId, job }: RunTranscodeFileParams) {
     run: () =>
       runWorkerJob<Uint8Array | null>({
         send: port => port.send(WorkerMessageType.TranscodeFile, { job }, [job.data]),
-        transform: data => data ? new Uint8Array(data) : null
+        buildResultHandlers: ({ finish }) => ({
+          [WorkerMessageType.Result]: ({ data }) => finish(data ? new Uint8Array(data) : null)
+        })
       })
   });
 }

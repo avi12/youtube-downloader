@@ -32,7 +32,7 @@ async function loadFFmpegCore() {
   const coreBuild = resolveFFmpegCoreBuild();
   await initMuxWorker({
     coreBuild,
-    wasmBinary: await fetchFFmpegCoreWasm(coreBuild)
+    loadWasmBinary: () => fetchFFmpegCoreWasm(coreBuild)
   });
 }
 
