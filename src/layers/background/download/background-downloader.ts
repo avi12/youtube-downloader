@@ -22,7 +22,7 @@ import { buildSubtitleTracks } from "./subtitle-track-builder";
 import { notifyPlaylistBundleFailure } from "@/lib/download-pipeline/playlist-bundle";
 import { MessageType, sendMessageToTab } from "@/lib/messaging/messaging";
 import { OffscreenMessageType, sendToOffscreen } from "@/lib/messaging/offscreen-messaging";
-import { stripMimeParams } from "@/lib/utils/containers";
+import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE, stripMimeParams } from "@/lib/utils/containers";
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import { AUDIO_EXTRA_STREAM_PREFIX, DownloadType, ProgressType, StreamType } from "@/types";
 import type { DownloadRequest, Prettify, VideoMetadata } from "@/types";
@@ -335,8 +335,8 @@ async function runFirefoxDirectDownload({ request, tabId, enrichedMetadata }: Ru
 
   const videoFormat = request.videoFormat ?? null;
   const audioFormat = request.audioFormat ?? null;
-  const videoMimeType = videoFormat ? stripMimeParams(videoFormat.mimeType) : "video/mp4";
-  const audioMimeType = audioFormat ? stripMimeParams(audioFormat.mimeType) : "audio/mp4";
+  const videoMimeType = videoFormat ? stripMimeParams(videoFormat.mimeType) : DEFAULT_VIDEO_MIME_TYPE;
+  const audioMimeType = audioFormat ? stripMimeParams(audioFormat.mimeType) : DEFAULT_AUDIO_MIME_TYPE;
   const subtitleTracks = buildSubtitleTracks({
     captionTracks: request.captionTracks,
     captionVttData: request.captionVttData ?? []

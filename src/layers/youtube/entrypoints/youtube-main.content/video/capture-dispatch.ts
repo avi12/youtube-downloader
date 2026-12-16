@@ -5,6 +5,7 @@ import { getPageRoute, PageRoute, WATCH_PATHNAME } from "./page-route";
 import { generatePoTokenIfNeeded, readYtcfg, videoDataCache } from "./video-data";
 import { CrossWorldMessage, crossWorldMessenger } from "@/lib/messaging/cross-world-messenger";
 import { videoDataStore } from "@/lib/ui/synced-stores.svelte";
+import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import { z } from "@/lib/zod";
 import { createGuard } from "@/lib/zod-guard";
@@ -16,9 +17,6 @@ import { PlayabilityStatus } from "@/types/youtube";
 
 const captureLog = createLogger(LogScope.Capture);
 const iframeLog = createLogger(LogScope.Iframe);
-
-const DEFAULT_VIDEO_MIME_TYPE = "video/mp4";
-const DEFAULT_AUDIO_MIME_TYPE = "audio/mp4";
 
 const captureState: YtdlCaptureState = window.__ytdlCapture ?? {
   activeVideoId: "",

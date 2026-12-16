@@ -22,6 +22,10 @@ const MIME_AUDIO_WAV = "audio/wav";
 const MIME_AUDIO_WEBM = "audio/webm";
 const MIME_VIDEO_WEBM = "video/webm";
 
+// Assumed when a format arrives without a mime type of its own
+export const DEFAULT_VIDEO_MIME_TYPE = MIME_VIDEO_MP4;
+export const DEFAULT_AUDIO_MIME_TYPE = MIME_AUDIO_MP4;
+
 const EXTENSION_TO_MIME_ALL: Record<string, string> = {
   "3gp": MIME_VIDEO_3GP,
   aiff: MIME_AUDIO_AIFF,

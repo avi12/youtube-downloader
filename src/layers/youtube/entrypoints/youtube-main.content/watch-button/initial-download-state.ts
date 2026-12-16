@@ -1,6 +1,8 @@
 import { CONTENT_OPTIONS, interruptedDownloadStore } from "@/lib/ui/synced-stores.svelte";
 import {
   CONTAINER_SPECS,
+  DEFAULT_AUDIO_MIME_TYPE,
+  DEFAULT_VIDEO_MIME_TYPE,
   getCompatibleFilename,
   getOutputExtension,
   MULTI_TRACK_UNSUPPORTED_EXTENSIONS
@@ -12,8 +14,6 @@ import { selectPreferredAudioFormat } from "@/lib/youtube/video-helpers";
 import { DownloadType, type VideoData } from "@/types";
 
 const MKV_EXTENSION = "mkv";
-const DEFAULT_VIDEO_MIME_TYPE = "video/mp4";
-const DEFAULT_AUDIO_MIME_TYPE = "audio/mp4";
 
 type PreferredAudioFormat = ReturnType<typeof selectPreferredAudioFormat>;
 

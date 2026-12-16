@@ -1,4 +1,5 @@
 import { FrameCommandKind, isFrameCommand, WorkerMessageKind } from "@/layers/processing/worker-frame-messages";
+import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import { resolveQualityLabel } from "@/lib/youtube/audio-format-helpers";
 import { DownloadType, StreamType } from "@/types";
@@ -9,9 +10,6 @@ import { createSabrStallTimer } from "#background/download/sabr-stall-timer";
 import { buildSubtitleTracks } from "#background/download/subtitle-track-builder";
 
 const log = createLogger(LogScope.Worker);
-
-const DEFAULT_VIDEO_MIME_TYPE = "video/mp4";
-const DEFAULT_AUDIO_MIME_TYPE = "audio/mp4";
 
 const abortController = new AbortController();
 const { signal } = abortController;

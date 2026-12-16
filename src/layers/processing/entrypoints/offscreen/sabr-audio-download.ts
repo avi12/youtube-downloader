@@ -4,10 +4,9 @@ import { MessageType, sendMessage } from "@/lib/messaging/messaging";
 import type { OffscreenProtocolMap } from "@/lib/messaging/offscreen-messaging";
 import type { OffscreenMessageType } from "@/lib/messaging/offscreen-messaging";
 import { uint8ToBase64 } from "@/lib/utils/binary";
+import { DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
 import { fetchAudioViaSabrStream } from "@/lib/youtube/sabr/download";
 import { DownloadType, StreamType } from "@/types";
-
-const DEFAULT_VIDEO_MIME_TYPE = "video/mp4";
 
 type AudioSabrData = OffscreenProtocolMap[typeof OffscreenMessageType.DownloadAudioViaSabr];
 
