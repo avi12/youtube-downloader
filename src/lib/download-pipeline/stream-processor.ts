@@ -4,8 +4,11 @@ import { recordPlaylistBundleFailure } from "./playlist-bundle";
 import { processSingleMedia } from "./process-single-media";
 import { processVideoAudio } from "./process-video-audio";
 import { MessageType, sendMessage } from "@/lib/messaging/messaging";
+import { createLogger, LogScope } from "@/lib/utils/logger";
 import { DownloadType } from "@/types";
 import type { Prettify, ProcessStreamData, VideoTabParams } from "@/types";
+
+const log = createLogger(LogScope.Ffmpeg);
 
 type ActiveJob = VideoTabParams;
 
@@ -67,6 +70,8 @@ async function processItem(item: ProcessStreamData) {
     if (isMuxCancellation) {
       return;
     }
+
+    log.error("Processing failed:", videoId, error);
 
     if (item.playlistId) {
       await recordPlaylistBundleFailure(item);
