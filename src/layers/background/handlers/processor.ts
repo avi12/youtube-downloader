@@ -1,6 +1,8 @@
 import { isOffscreenConnected } from "@/lib/messaging/offscreen-messaging";
 
 let processorReady: Promise<void> | null = null;
+// Its port connects only once the page loads, so parallel downloads share this instead of each creating one
+let processorStarting: Promise<void> | null = null;
 let ffmpegReadyResolvers: PromiseWithResolvers<void> | null = null;
 
 const OFFSCREEN_URL_PATH = "/offscreen.html";
@@ -78,11 +80,18 @@ async function ensureOffscreenDocument() {
 }
 
 export async function ensureProcessor() {
+  if (processorStarting) {
+    return processorStarting;
+  }
+
   const isAlive = processorReady && isOffscreenConnected();
   if (isAlive) {
     return processorReady;
   }
 
-  processorReady = ensureOffscreenDocument();
+  processorStarting = ensureOffscreenDocument().finally(() => {
+    processorStarting = null;
+  });
+  processorReady = processorStarting;
   return processorReady;
 }
