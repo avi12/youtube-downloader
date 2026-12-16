@@ -9,8 +9,10 @@ export async function readStreamToBuffer({ reader, expectedBytes, onBytesReceive
   onBytesReceived?: (bytes: number) => void;
   onChunk?: (chunk: Uint8Array) => void;
 }) {
-  const stall = createStallChecker(() => {
-    reader.cancel().catch(() => {});
+  const stall = createStallChecker({
+    onStall() {
+      reader.cancel().catch(() => {});
+    }
   });
 
   const isStreamingMode = !!onChunk;

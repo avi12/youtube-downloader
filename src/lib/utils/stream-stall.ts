@@ -10,12 +10,15 @@ export class StreamStallError extends Error {
   }
 }
 
-export function createStallChecker(onStall: () => void) {
+export function createStallChecker({ onStall, timeoutMs = STREAM_STALL_TIMEOUT_MS }: {
+  onStall: () => void;
+  timeoutMs?: number;
+}) {
   let lastActivityAt = Date.now();
   let isStalled = false;
 
   const timer = setInterval(() => {
-    const isTimedOut = Date.now() - lastActivityAt > STREAM_STALL_TIMEOUT_MS;
+    const isTimedOut = Date.now() - lastActivityAt > timeoutMs;
     if (isTimedOut) {
       isStalled = true;
       onStall();
