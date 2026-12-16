@@ -5,6 +5,7 @@ import type {
   ProgressType,
   VideoMetadata
 } from "@/types";
+import type { PlaylistBundleItem } from "@/lib/download-pipeline/playlist-bundle";
 import { defineExtensionMessaging, type GetDataType } from "@webext-core/messaging";
 
 export const MessageType = {
@@ -36,6 +37,7 @@ export const MessageType = {
   RecentDownloadsChanged: "recentDownloadsChanged",
   TranscodeRecentDownload: "transcodeRecentDownload",
   PipelineZipProgress: "pipelineZipProgress",
+  PlaylistBundleFailure: "playlistBundleFailure",
   WatchDownloadCompleted: "watchDownloadCompleted",
   RevealDownloadFile: "revealDownloadFile",
   DownloadBlobUrl: "downloadBlobUrl",
@@ -258,6 +260,7 @@ export interface ProtocolMap {
     isDone: boolean;
     tabId: number;
   }): void;
+  playlistBundleFailure(data: PlaylistBundleItem): void;
   watchDownloadCompleted(data: {
     videoId: string;
     downloadId: number;

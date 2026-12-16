@@ -19,7 +19,7 @@ import { clearIframeAutoRetry } from "./iframe-auto-retries";
 import { buildEffectiveSabrConfig } from "./sabr-utils";
 import { sendNetworkChunkToOffscreen, sendStreamFinishedMarker } from "./stream-chunk-transfer";
 import { buildSubtitleTracks } from "./subtitle-track-builder";
-import { MessageType, sendMessageToTab } from "@/lib/messaging/messaging";
+import { MessageType, sendMessage, sendMessageToTab } from "@/lib/messaging/messaging";
 import { OffscreenMessageType, sendToOffscreen } from "@/lib/messaging/offscreen-messaging";
 import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
 import { createLogger, LogScope } from "@/lib/utils/logger";
@@ -57,17 +57,14 @@ function reportPlaylistBundleFailure({ request, tabId }: {
     return;
   }
 
-  sendToOffscreen({
-    type: OffscreenMessageType.PlaylistBundleFailure,
-    data: {
-      videoId: request.videoId,
-      tabId,
-      playlistId: request.playlistId,
-      playlistTitle: request.playlistTitle,
-      playlistTotalCount: request.playlistTotalCount,
-      sourceUrl: request.sourceUrl
-    }
-  });
+  sendMessage(MessageType.PlaylistBundleFailure, {
+    videoId: request.videoId,
+    tabId,
+    playlistId: request.playlistId,
+    playlistTitle: request.playlistTitle,
+    playlistTotalCount: request.playlistTotalCount,
+    sourceUrl: request.sourceUrl
+  }).catch(() => {});
 }
 
 export function clearInFlightDownload(videoId: string) {

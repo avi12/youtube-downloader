@@ -13,9 +13,12 @@ import { cancelDownloadsByIds } from "@/lib/download-pipeline";
 import { revokePendingBlobUrl } from "@/lib/download-pipeline/blob-download";
 import { recordPlaylistBundleFailure } from "@/lib/download-pipeline/playlist-bundle";
 import { transcodeRecentDownload } from "@/lib/download-pipeline/transcode-recent";
+import { MessageType, onMessage } from "@/lib/messaging/messaging";
 import { listenForOffscreenMessages, OffscreenMessageType } from "@/lib/messaging/offscreen-messaging";
 
 export function registerOffscreenMessageListeners() {
+  onMessage(MessageType.PlaylistBundleFailure, ({ data }) => recordPlaylistBundleFailure(data));
+
   listenForOffscreenMessages({
     [OffscreenMessageType.ProcessStreamChunk]: handleProcessStreamChunk,
     [OffscreenMessageType.ProcessStreamEnd](data) {
@@ -42,9 +45,6 @@ export function registerOffscreenMessageListeners() {
     },
     [OffscreenMessageType.RemoveDownloadIframe](data) {
       removeDownloadIframe(data.videoId);
-    },
-    [OffscreenMessageType.PlaylistBundleFailure](data) {
-      recordPlaylistBundleFailure(data).catch(() => {});
     },
     [OffscreenMessageType.RevokeBlobUrl](data) {
       revokePendingBlobUrl(data.blobUrl);
