@@ -106,13 +106,6 @@ export interface OffscreenProtocolMap {
   };
 }
 
-export type OffscreenMessage = {
-  [T in OffscreenMessageType]: {
-    type: T;
-    data: OffscreenProtocolMap[T];
-  };
-}[OffscreenMessageType];
-
 export type OffscreenHandler<T extends OffscreenMessageType> = (data: OffscreenProtocolMap[T]) => void;
 export type HandlerMap = { [T in OffscreenMessageType]?: OffscreenHandler<T> };
 
@@ -121,40 +114,16 @@ export type ProcessStreamEndData = Prettify<z.infer<typeof processStreamEndSchem
 
 const OFFSCREEN_PORT_NAME = "ytdl-offscreen";
 
-type DispatchOffscreenMessageParams = Prettify<{
+interface DispatchOffscreenMessageParams<T extends OffscreenMessageType> {
   handlers: Partial<HandlerMap>;
-  message: OffscreenMessage;
-}>;
-function dispatchOffscreenMessage({ handlers, message }: DispatchOffscreenMessageParams) {
-  switch (message.type) {
-    case OffscreenMessageType.ProcessStreamChunk:
-      handlers[OffscreenMessageType.ProcessStreamChunk]?.(message.data);
-      break;
-    case OffscreenMessageType.ProcessStreamEnd:
-      handlers[OffscreenMessageType.ProcessStreamEnd]?.(message.data);
-      break;
-    case OffscreenMessageType.CancelProcessing:
-      handlers[OffscreenMessageType.CancelProcessing]?.(message.data);
-      break;
-    case OffscreenMessageType.TranscodeRecentDownload:
-      handlers[OffscreenMessageType.TranscodeRecentDownload]?.(message.data);
-      break;
-    case OffscreenMessageType.CreateDownloadIframe:
-      handlers[OffscreenMessageType.CreateDownloadIframe]?.(message.data);
-      break;
-    case OffscreenMessageType.RemoveDownloadIframe:
-      handlers[OffscreenMessageType.RemoveDownloadIframe]?.(message.data);
-      break;
-    case OffscreenMessageType.RevokeBlobUrl:
-      handlers[OffscreenMessageType.RevokeBlobUrl]?.(message.data);
-      break;
-    case OffscreenMessageType.DownloadAudioViaSabr:
-      handlers[OffscreenMessageType.DownloadAudioViaSabr]?.(message.data);
-      break;
-    case OffscreenMessageType.StartDownloadInIframe:
-      handlers[OffscreenMessageType.StartDownloadInIframe]?.(message.data);
-      break;
-  }
+  message: {
+    type: T;
+    data: OffscreenProtocolMap[T];
+  };
+}
+function dispatchOffscreenMessage<T extends OffscreenMessageType>({ handlers, message }: DispatchOffscreenMessageParams<T>) {
+  const handler: OffscreenHandler<T> | undefined = handlers[message.type];
+  handler?.(message.data);
 }
 
 let swSidePort: Browser.runtime.Port | null = null;
