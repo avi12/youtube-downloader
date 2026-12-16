@@ -19,7 +19,6 @@ import { clearIframeAutoRetry } from "./iframe-auto-retries";
 import { buildEffectiveSabrConfig } from "./sabr-utils";
 import { sendNetworkChunkToOffscreen, sendStreamFinishedMarker } from "./stream-chunk-transfer";
 import { buildSubtitleTracks } from "./subtitle-track-builder";
-import { notifyPlaylistBundleFailure } from "@/lib/download-pipeline/playlist-bundle";
 import { MessageType, sendMessageToTab } from "@/lib/messaging/messaging";
 import { OffscreenMessageType, sendToOffscreen } from "@/lib/messaging/offscreen-messaging";
 import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
@@ -48,6 +47,28 @@ const inFlightDownloads = new Map<string, {
   request: DownloadRequest;
   tabId: number;
 }>();
+
+// The bundle lives in the processor, which zips what finished once every video is accounted for
+function reportPlaylistBundleFailure({ request, tabId }: {
+  request: DownloadRequest;
+  tabId: number;
+}) {
+  if (!request.playlistId) {
+    return;
+  }
+
+  sendToOffscreen({
+    type: OffscreenMessageType.PlaylistBundleFailure,
+    data: {
+      videoId: request.videoId,
+      tabId,
+      playlistId: request.playlistId,
+      playlistTitle: request.playlistTitle,
+      playlistTotalCount: request.playlistTotalCount,
+      sourceUrl: request.sourceUrl
+    }
+  });
+}
 
 export function clearInFlightDownload(videoId: string) {
   inFlightDownloads.delete(videoId);
@@ -406,8 +427,11 @@ export async function handleTerminalFailure({ videoId, tabId }: HandleTerminalFa
   clearAutoRetryCounter(videoId);
   inFlightDownloads.delete(videoId);
 
-  if (inFlight?.request.playlistId) {
-    notifyPlaylistBundleFailure(inFlight.request.playlistId);
+  if (inFlight) {
+    reportPlaylistBundleFailure({
+      request: inFlight.request,
+      tabId: effectiveTabId
+    });
   }
 
   await reportDownloadFailed({
@@ -519,9 +543,10 @@ export async function startBackgroundDownload({ request: originalRequest, tabId 
       inFlightDownloads.delete(videoId);
       await dropPendingRetry(videoId);
 
-      if (request.playlistId) {
-        notifyPlaylistBundleFailure(request.playlistId);
-      }
+      reportPlaylistBundleFailure({
+        request,
+        tabId
+      });
 
       await reportVideoUnavailable({
         videoId,
@@ -556,9 +581,10 @@ export async function startBackgroundDownload({ request: originalRequest, tabId 
     clearAutoRetryCounter(videoId);
     inFlightDownloads.delete(videoId);
 
-    if (request.playlistId) {
-      notifyPlaylistBundleFailure(request.playlistId);
-    }
+    reportPlaylistBundleFailure({
+      request,
+      tabId
+    });
 
     await reportDownloadFailed({
       videoId,

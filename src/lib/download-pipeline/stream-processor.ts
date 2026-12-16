@@ -1,5 +1,6 @@
 import { cancelMuxJobs } from "./ffmpeg-instance";
 import { MUX_JOB_CANCELLED_ERROR } from "./mux-queue";
+import { recordPlaylistBundleFailure } from "./playlist-bundle";
 import { processSingleMedia } from "./process-single-media";
 import { processVideoAudio } from "./process-video-audio";
 import { MessageType, sendMessage } from "@/lib/messaging/messaging";
@@ -65,6 +66,10 @@ async function processItem(item: ProcessStreamData) {
     const isMuxCancellation = isErrorInstance && error.message === MUX_JOB_CANCELLED_ERROR;
     if (isMuxCancellation) {
       return;
+    }
+
+    if (item.playlistId) {
+      await recordPlaylistBundleFailure(item);
     }
 
     await reportRemoval({

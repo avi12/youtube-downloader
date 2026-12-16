@@ -1,3 +1,4 @@
+import type { PlaylistBundleItem } from "@/lib/download-pipeline/playlist-bundle";
 import { z } from "@/lib/zod";
 import { tolerated, uncheckedArray } from "@/lib/zod-guard";
 import type {
@@ -46,7 +47,8 @@ export const OffscreenMessageType = {
   RemoveDownloadIframe: "removeDownloadIframe",
   RevokeBlobUrl: "revokeBlobUrl",
   DownloadAudioViaSabr: "downloadAudioViaSabr",
-  StartDownloadInIframe: "startDownloadInIframe"
+  StartDownloadInIframe: "startDownloadInIframe",
+  PlaylistBundleFailure: "playlistBundleFailure"
 } as const;
 
 export type OffscreenMessageType = (typeof OffscreenMessageType)[keyof typeof OffscreenMessageType];
@@ -104,6 +106,7 @@ export interface OffscreenProtocolMap {
     tabId: number;
     enrichedMetadata: VideoMetadata | null;
   };
+  [OffscreenMessageType.PlaylistBundleFailure]: PlaylistBundleItem;
 }
 
 export type OffscreenHandler<T extends OffscreenMessageType> = (data: OffscreenProtocolMap[T]) => void;

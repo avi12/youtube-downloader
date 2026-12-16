@@ -14,7 +14,6 @@ import { addToPlaylistBundle } from "./playlist-bundle";
 import { ProgressType } from "@/types";
 import type { Prettify, ProcessStreamData } from "@/types";
 
-const DEFAULT_PLAYLIST_TITLE = "Playlist";
 
 type ProcessVideoAudioParams = Prettify<{
   item: ProcessStreamData;
@@ -100,13 +99,9 @@ export async function processVideoAudio({ item, isCancelled }: ProcessVideoAudio
     const root = await navigator.storage.getDirectory();
     await root.removeEntry(videoId + OPFS_MUX_OUTPUT_SUFFIX).catch(() => {});
     await addToPlaylistBundle({
-      playlistId: required(item.playlistId),
-      playlistTitle: item.playlistTitle ?? DEFAULT_PLAYLIST_TITLE,
-      totalCount: item.playlistTotalCount ?? 1,
-      tabId,
+      item,
       filename: downloadFilename,
-      data,
-      sourceUrl: item.sourceUrl
+      data
     });
     await reportProgress({
       videoId,

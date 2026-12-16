@@ -1,4 +1,3 @@
-import { required } from "@/lib/required";
 import { buildRecentContext, FFMPEG_PROGRESS_CAP, toUint8Array } from "./pipeline-helpers";
 import { reportProgress } from "./progress-reporter";
 import { triggerDownload } from "./blob-download";
@@ -10,7 +9,6 @@ import type { Prettify, ProcessStreamData } from "@/types";
 
 const WEBM_AUDIO_EXTENSION = "weba";
 const MP4_AUDIO_EXTENSION = "m4a";
-const DEFAULT_PLAYLIST_TITLE = "Playlist";
 const NO_STREAM_DATA_ERROR = "No stream data accumulated";
 
 function sourceAudioExtension(audioMimeType: string) {
@@ -60,13 +58,9 @@ export async function processSingleMedia({ item, isCancelled }: ProcessSingleMed
   const isPlaylistItem = Boolean(item.playlistId);
   if (isPlaylistItem) {
     await addToPlaylistBundle({
-      playlistId: required(item.playlistId),
-      playlistTitle: item.playlistTitle ?? DEFAULT_PLAYLIST_TITLE,
-      totalCount: item.playlistTotalCount ?? 1,
-      tabId,
+      item,
       filename: filenameOutput,
-      data,
-      sourceUrl: item.sourceUrl
+      data
     });
     await reportProgress({
       videoId,

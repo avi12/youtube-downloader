@@ -11,6 +11,7 @@ import { handleProcessStreamEnd } from "./stream/end-handler";
 import { type FrameCommand, FrameCommandKind } from "@/layers/processing/worker-frame-messages";
 import { cancelDownloadsByIds } from "@/lib/download-pipeline";
 import { revokePendingBlobUrl } from "@/lib/download-pipeline/blob-download";
+import { recordPlaylistBundleFailure } from "@/lib/download-pipeline/playlist-bundle";
 import { transcodeRecentDownload } from "@/lib/download-pipeline/transcode-recent";
 import { listenForOffscreenMessages, OffscreenMessageType } from "@/lib/messaging/offscreen-messaging";
 
@@ -41,6 +42,9 @@ export function registerOffscreenMessageListeners() {
     },
     [OffscreenMessageType.RemoveDownloadIframe](data) {
       removeDownloadIframe(data.videoId);
+    },
+    [OffscreenMessageType.PlaylistBundleFailure](data) {
+      recordPlaylistBundleFailure(data).catch(() => {});
     },
     [OffscreenMessageType.RevokeBlobUrl](data) {
       revokePendingBlobUrl(data.blobUrl);
