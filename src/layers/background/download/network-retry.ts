@@ -11,7 +11,7 @@ const log = createLogger(LogScope.Background);
 const MAX_AUTO_RETRY_ATTEMPTS = 3;
 const RETRY_BACKOFF_MS = [5_000, 20_000, 60_000];
 
-export const pendingNetworkRetries = new Map<string, {
+const pendingNetworkRetries = new Map<string, {
   request: DownloadRequest;
   tabId: number;
 }>();
@@ -139,6 +139,11 @@ type ScheduleAutoRetryParams = Prettify<{
 }>;
 export async function scheduleAutoRetry({ request, tabId, startBackgroundDownload }: ScheduleAutoRetryParams) {
   const { videoId } = request;
+  const isRetryPending = pendingBackoffTimeouts.has(videoId);
+  if (isRetryPending) {
+    return true;
+  }
+
   const previousAttempts = autoRetryAttempts.get(videoId) ?? 0;
   const isRetriesExhausted = previousAttempts >= MAX_AUTO_RETRY_ATTEMPTS;
   if (isRetriesExhausted) {
