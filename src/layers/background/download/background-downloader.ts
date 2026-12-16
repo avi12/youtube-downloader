@@ -447,6 +447,13 @@ export function cancelBackgroundDownload(videoId: string) {
   activeFirefoxDownloads.get(videoId)?.abort();
 }
 
+// Firefox bypasses SABR entirely, audio-only downloads included
+function isOffscreenSabrAudio(request: DownloadRequest) {
+  const isAudioOnly = request.type === DownloadType.Audio;
+  const isSabrConfigPresent = !!(request.sabrConfig && request.audioFormat);
+  return isAudioOnly && isSabrConfigPresent && !isFirefoxRuntime();
+}
+
 type StartBackgroundDownloadParams = Prettify<{
   request: DownloadRequest;
   tabId: number;
@@ -467,10 +474,7 @@ export async function startBackgroundDownload({ request: originalRequest, tabId 
 
   try {
     const enrichedMetadataPromise = enrichMetadataFromYouTubeMusic(metadata);
-    const isAudioOnly = request.type === DownloadType.Audio;
-    const isSabrConfigPresent = !!(request.sabrConfig && request.audioFormat);
-    const isAudioOnlyWithSabr = isAudioOnly && isSabrConfigPresent;
-    if (isAudioOnlyWithSabr) {
+    if (isOffscreenSabrAudio(request)) {
       await ensureProcessor();
       const effectiveSabrConfig = buildEffectiveSabrConfig({
         sabrConfig: required(request.sabrConfig),
