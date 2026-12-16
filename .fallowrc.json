@@ -8,7 +8,8 @@
     "src/layers/*/entrypoints/*/index.ts",
     "src/layers/*/entrypoints/*/index.content.ts",
     "src/layers/*/entrypoints/*/main.ts",
-    "src/layers/*/layer.config.ts"
+    "src/layers/*/layer.config.ts",
+    "src/**/*.test.ts"
   ],
   "ignoreUnresolvedImports": [
     "#imports",
