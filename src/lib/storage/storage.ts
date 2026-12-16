@@ -52,6 +52,9 @@ export const videoDetailsItem = storage.defineItem<Record<string, VideoDetail>>(
   fallback: {}
 });
 
+// A playlist ZIP's build state sits beside the videos, under this key prefix
+export const ZIP_PROGRESS_KEY_PREFIX = "zip:";
+
 export const statusProgressItem = storage.defineItem<Record<string, DownloadProgressEntry>>(
   "local:statusProgress",
   {

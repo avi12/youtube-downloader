@@ -3,7 +3,7 @@ import {
   cancelDownloads,
   sendBatchDownloadMessage
 } from "./helpers/playlist-batch-ops";
-import { ZIP_PROGRESS_KEY_PREFIX } from "./helpers/playlist-progress-helpers";
+import { ZIP_PROGRESS_KEY_PREFIX } from "@/lib/storage/storage";
 import { statusProgressSignal } from "@/lib/ui/synced-stores.svelte";
 import type {PlaylistDownloadMode,
   PlaylistOutputMode} from "@/types";

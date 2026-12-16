@@ -1,11 +1,10 @@
 import { removeFromPopupList } from "@/layers/background/queue/popup-list";
 import { signalVideoComplete } from "@/layers/background/queue/sequential-queue";
 import { signalFFmpegFailed, signalFFmpegReady } from "./processor";
-import { MessageType, onMessage, sendMessage } from "@/lib/messaging/messaging";
-import { isFFmpegReadyItem, mutateStorageItem, statusProgressItem } from "@/lib/storage/storage";
+import { MessageType, onMessage } from "@/lib/messaging/messaging";
+import { isFFmpegReadyItem, mutateStorageItem, statusProgressItem, ZIP_PROGRESS_KEY_PREFIX } from "@/lib/storage/storage";
+import { updateStatusProgress } from "./pipeline-state";
 import { ProgressType } from "@/types";
-
-const ZIP_VIDEO_ID_PREFIX = "zip:";
 
 export function registerPipelineQueueHandlers() {
   onMessage(MessageType.PipelineQueueRemove, async ({ data }) => {
@@ -36,16 +35,25 @@ export function registerPipelineQueueHandlers() {
     signalFFmpegFailed(data.message);
   });
 
-  onMessage(MessageType.PipelineZipProgress, ({ data }) => {
+  onMessage(MessageType.PipelineZipProgress, async ({ data }) => {
     const { playlistId, isDone, tabId } = data;
-    sendMessage(
-      MessageType.UpdateDownloadProgress,
-      {
-        videoId: `${ZIP_VIDEO_ID_PREFIX}${playlistId}`,
-        progress: isDone ? 1 : 0,
+    const zipKey = `${ZIP_PROGRESS_KEY_PREFIX}${playlistId}`;
+    const progress = isDone ? 1 : 0;
+    await updateStatusProgress({
+      mutate(current) {
+        current[zipKey] = {
+          isDownloading: !isDone,
+          isDone,
+          progress,
+          progressType: ProgressType.Zip
+        };
+      },
+      progressUpdate: {
+        videoId: zipKey,
+        progress,
         progressType: ProgressType.Zip
       },
       tabId
-    ).catch(() => {});
+    });
   });
 }
