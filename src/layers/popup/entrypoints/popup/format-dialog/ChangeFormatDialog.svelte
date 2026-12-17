@@ -118,6 +118,20 @@
   }
 </script>
 
+{#snippet modeTab(tabMode: DialogMode, icon: string, label: string)}
+  <button
+    class="mode-btn"
+    class:mode-btn--active={mode === tabMode}
+    aria-selected={mode === tabMode}
+    onclick={() => switchMode(tabMode)}
+    role="tab"
+    type="button"
+  >
+    <span class="mode-icon" aria-hidden="true">{@html icon}</span>
+    {label}
+  </button>
+{/snippet}
+
 <svelte:window
   onkeydown={e => {
     if (e.key === "Escape") {
@@ -165,28 +179,8 @@
     </div>
     {#if hasVideoMode && hasAudioMode}
       <div class="mode-toggle" role="tablist">
-        <button
-          class="mode-btn"
-          class:mode-btn--active={mode === DialogMode.Video}
-          aria-selected={mode === DialogMode.Video}
-          onclick={() => switchMode(DialogMode.Video)}
-          role="tab"
-          type="button"
-        >
-          <span class="mode-icon" aria-hidden="true">{@html videoIcon}</span>
-          Video
-        </button>
-        <button
-          class="mode-btn"
-          class:mode-btn--active={mode === DialogMode.Audio}
-          aria-selected={mode === DialogMode.Audio}
-          onclick={() => switchMode(DialogMode.Audio)}
-          role="tab"
-          type="button"
-        >
-          <span class="mode-icon" aria-hidden="true">{@html audioIcon}</span>
-          Extract audio
-        </button>
+        {@render modeTab(DialogMode.Video, videoIcon, "Video")}
+        {@render modeTab(DialogMode.Audio, audioIcon, "Extract audio")}
       </div>
     {/if}
 
