@@ -180,30 +180,28 @@
   />
 {/snippet}
 
+{#snippet videoList(videoIds: string[], showTabActions: boolean, label?: string)}
+  <ul class="download-list" aria-label={label}>
+    {#each videoIds as videoId (videoId)}
+      <li class="download-item">
+        {@render renderCard(videoId, showTabActions)}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 {#snippet renderSectionBody(partition: Partition, showTabActions: boolean)}
   {#each partition.zipGroups as group (group.playlistId)}
     <div class="zip-group">
       <span class="zip-group-label" data-tooltip="{group.playlistTitle}.zip">
         → {group.playlistTitle}.zip
       </span>
-      <ul class="download-list" aria-label="Videos in {group.playlistTitle}.zip">
-        {#each group.videoIds as videoId (videoId)}
-          <li class="download-item">
-            {@render renderCard(videoId, showTabActions)}
-          </li>
-        {/each}
-      </ul>
+      {@render videoList(group.videoIds, showTabActions, `Videos in ${group.playlistTitle}.zip`)}
     </div>
   {/each}
 
   {#if partition.individualIds.length > 0}
-    <ul class="download-list">
-      {#each partition.individualIds as videoId (videoId)}
-        <li class="download-item">
-          {@render renderCard(videoId, showTabActions)}
-        </li>
-      {/each}
-    </ul>
+    {@render videoList(partition.individualIds, showTabActions)}
   {/if}
 
   {#if partition.recent.length > 0}
@@ -225,35 +223,25 @@
   {/if}
 {/snippet}
 
-{#if thisTabCount > 0}
-  <section aria-labelledby="this-tab-heading">
-    <header class="section-header">
-      <h2 id="this-tab-heading" class="section-title">
-        <span class="section-icon" aria-hidden="true">{@html downloadIcon}</span>
-        This tab
-        <span class="section-count">{thisTabCount}</span>
-      </h2>
-    </header>
-    <div class="section-body">
-      {@render renderSectionBody(thisTab, false)}
-    </div>
-  </section>
-{/if}
+{#snippet tabSection(section: { id: string; icon: string; title: string; count: number; partition: Partition; showTabActions: boolean })}
+  {#if section.count > 0}
+    <section aria-labelledby={section.id}>
+      <header class="section-header">
+        <h2 id={section.id} class="section-title">
+          <span class="section-icon" aria-hidden="true">{@html section.icon}</span>
+          {section.title}
+          <span class="section-count">{section.count}</span>
+        </h2>
+      </header>
+      <div class="section-body">
+        {@render renderSectionBody(section.partition, section.showTabActions)}
+      </div>
+    </section>
+  {/if}
+{/snippet}
 
-{#if otherTabsCount > 0}
-  <section aria-labelledby="other-tabs-heading">
-    <header class="section-header">
-      <h2 id="other-tabs-heading" class="section-title">
-        <span class="section-icon" aria-hidden="true">{@html openInNewIcon}</span>
-        Other tabs
-        <span class="section-count">{otherTabsCount}</span>
-      </h2>
-    </header>
-    <div class="section-body">
-      {@render renderSectionBody(otherTabs, true)}
-    </div>
-  </section>
-{/if}
+{@render tabSection({ id: "this-tab-heading", icon: downloadIcon, title: "This tab", count: thisTabCount, partition: thisTab, showTabActions: false })}
+{@render tabSection({ id: "other-tabs-heading", icon: openInNewIcon, title: "Other tabs", count: otherTabsCount, partition: otherTabs, showTabActions: true })}
 
 <style>
   .section-header {
