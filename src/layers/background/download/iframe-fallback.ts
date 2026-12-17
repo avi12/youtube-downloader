@@ -36,14 +36,14 @@ export async function handleIframeFallback({
   }
 
   await sendMessageToTab({
- type: MessageType.UpdateDownloadProgress,
-     data: {
-    videoId,
-    progress: 0,
-    progressType: ProgressType.Video
-  },
-     tabId 
-});
+    type: MessageType.UpdateDownloadProgress,
+    data: {
+      videoId,
+      progress: 0,
+      progressType: ProgressType.Video
+    },
+    tabId
+  });
 
   await downloadViaWatchPage({
     data: {
