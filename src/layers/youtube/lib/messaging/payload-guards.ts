@@ -93,23 +93,6 @@ export const isProxyFetchRequest = createGuard(
   })
 );
 
-export const isPageSabrFetchRequest = createGuard(
-  z.looseObject({
-    url: z.string(),
-    method: z.string(),
-    bodyBase64: z.string(),
-    headers: fetchHeadersSchema.optional()
-  })
-);
-
-export const isPageSabrFetchResponse = createGuard(
-  z.looseObject({
-    status: z.number(),
-    bodyBase64: z.string(),
-    responseHeaders: fetchHeadersSchema
-  }).nullable()
-);
-
 export const isCreateDropdownPayload = createGuard(
   z.looseObject({
     contentId: z.string(),

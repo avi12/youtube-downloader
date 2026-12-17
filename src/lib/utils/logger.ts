@@ -4,7 +4,6 @@ export const LogScope = {
   Background: "bg",
   Iframe: "iframe",
   Capture: "capture",
-  PageSabrFetch: "page-sabr-fetch",
   Worker: "worker",
   Ffmpeg: "ffmpeg",
   Transcode: "transcode",

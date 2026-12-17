@@ -1,5 +1,4 @@
 import {
-  cancelBackgroundDownload,
   clearInFlightDownload,
   dropPendingRetry,
 } from "@/layers/background/download/background-downloader";
@@ -22,7 +21,6 @@ type CancelVideoParams = Prettify<{
   sequenceTabId: ReturnType<typeof getCurrentSequenceTabId>;
 }>;
 async function cancelVideo({ videoId, sequenceTabId }: CancelVideoParams) {
-  cancelBackgroundDownload(videoId);
   clearInFlightDownload(videoId);
   await dropPendingRetry(videoId);
   signalVideoComplete(videoId);

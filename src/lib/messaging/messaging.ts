@@ -47,24 +47,10 @@ export const MessageType = {
   ReportWorkerDownloadFailed: "reportWorkerDownloadFailed",
   ForwardProgressUpdate: "forwardProgressUpdate",
   ReportPageProgress: "reportPageProgress",
-  PageSabrFetch: "pageSabrFetch",
   StartWatchPageDownload: "startWatchPageDownload",
   StartPopupDownload: "startPopupDownload",
   AnnounceDownload: "announceDownload"
 } as const;
-
-export type PageSabrFetchRequest = Prettify<{
-  url: string;
-  method: string;
-  bodyBase64: string;
-  headers?: Record<string, string>;
-}>;
-
-export type PageSabrFetchResponse = Prettify<{
-  status: number;
-  bodyBase64: string;
-  responseHeaders: Record<string, string>;
-}> | null;
 
 export type BackgroundProxyFetchRequest = Prettify<{
   url: string;
@@ -312,8 +298,6 @@ export interface ProtocolMap {
     progress: number;
     progressType: ProgressType;
   }): void;
-
-  pageSabrFetch(data: PageSabrFetchRequest): PageSabrFetchResponse;
 
   startWatchPageDownload(): boolean;
 

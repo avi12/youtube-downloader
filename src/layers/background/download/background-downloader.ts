@@ -3,7 +3,6 @@ import { clearCancelledVideo, isVideoCancelled } from "@/layers/background/handl
 import { ensureProcessor } from "@/layers/background/handlers/processor";
 import { getTabIdsForVideo } from "@/layers/background/queue/tab-tracker";
 import { reportDownloadFailed, reportVideoUnavailable } from "./download-failure-reporter";
-import { cancelFirefoxDirectDownload, runFirefoxDirectDownload } from "./firefox-direct-download";
 import { enrichMetadataFromYouTubeMusic } from "./metadata-enrichment";
 import {
   clearAutoRetryCounter,
@@ -39,12 +38,6 @@ const inFlightDownloads = new Map<string, {
 export function clearInFlightDownload(videoId: string) {
   inFlightDownloads.delete(videoId);
   clearAutoRetryCounter(videoId);
-}
-
-// Chrome MV3 has `chrome.offscreen`. Firefox MV3 does not, so this acts as a
-// reliable browser discriminator throughout the download pipeline.
-function isFirefoxRuntime() {
-  return typeof browser.offscreen === "undefined";
 }
 
 export type { DownloadResult } from "./download-result-types";
@@ -91,15 +84,10 @@ export async function handleUnavailableVideo({ videoId, tabId }: VideoTabParams)
 
 registerOnlineRetryListener(startBackgroundDownload);
 
-export function cancelBackgroundDownload(videoId: string) {
-  cancelFirefoxDirectDownload(videoId);
-}
-
-// Firefox bypasses SABR entirely, audio-only downloads included
 function isOffscreenSabrAudio(request: DownloadRequest) {
   const isAudioOnly = request.type === DownloadType.Audio;
   const isSabrConfigPresent = !!(request.sabrConfig && request.audioFormat);
-  return isAudioOnly && isSabrConfigPresent && !isFirefoxRuntime();
+  return isAudioOnly && isSabrConfigPresent;
 }
 
 // A cancelled video ends quietly: its state is cleared and nothing is reported
@@ -152,21 +140,14 @@ function sendOffscreenSabrAudio({ request, tabId, enrichedMetadata }: RouteParam
   });
 }
 
-// Three routes: offscreen SABR for Chrome audio, the direct-URL path on Firefox, and otherwise the
-// offscreen worker frame, which tries SABR first and falls back to direct CDN (`download-worker/main.ts`)
+// Two routes, the same on Chrome and Firefox: offscreen SABR for audio, and otherwise the offscreen
+// worker frame, which tries SABR first and falls back to direct CDN (`download-worker/main.ts`)
 async function routeDownload(params: RouteParams) {
   const { request, tabId, enrichedMetadata } = params;
   const { videoId } = request;
   if (isOffscreenSabrAudio(request)) {
     sendOffscreenSabrAudio(params);
     await clearInterruptedDownload(videoId);
-    return;
-  }
-
-  if (isFirefoxRuntime()) {
-    await runFirefoxDirectDownload(params);
-    await clearInterruptedDownload(videoId);
-    inFlightDownloads.delete(videoId);
     return;
   }
 
