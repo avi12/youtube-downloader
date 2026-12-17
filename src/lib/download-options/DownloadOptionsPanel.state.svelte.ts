@@ -1,110 +1,120 @@
-import { lockPanelOptions, PANEL_OPTIONS, unlockPanelOptions } from "./DownloadOptions.state.svelte";
+import {
+  lockPanelOptions,
+  PANEL_OPTIONS,
+  unlockPanelOptions,
+} from "./DownloadOptions.state.svelte";
 import { createDownloadStoreState } from "./DownloadOptionsPanel.download-state.svelte";
 import { createTrackStates } from "./DownloadOptionsPanel.tracks.svelte";
+import { formatEstimatedSize } from "./estimated-size-label";
 import {
   applyDownloadTypeChange,
   buildDownloadPlanParams,
   sendCancelDownload,
   sendDiscardInterrupted,
   sendRevealDownload,
-  sendStartDownload
+  sendStartDownload,
 } from "./helpers/panel-download-actions";
 import {
   IS_WATCH_PAGE,
   resolveInitialAudioFormat,
   resolveInitialDownloadType,
   resolveInitialExtension,
-  resolveInitialFilename
+  resolveInitialFilename,
 } from "./helpers/panel-init";
-import { resolveActualExtension, resolvePrimaryState, resolveQualityLabel } from "./helpers/panel-state-derived";
+import {
+  resolveActualExtension,
+  resolvePrimaryState,
+  resolveQualityLabel,
+} from "./helpers/panel-state-derived";
 import { syncAudioFromFormat } from "./helpers/player-active-tracks.svelte";
 import type { PanelHost } from "./panel-host";
-import { CONTENT_OPTIONS, interruptedDownloadStore, statusProgressSignal } from "@/lib/ui/synced-stores.svelte";
-import { getCompatibleFilename, isAudioMimeNativeForContainer, resolveAutoExtension } from "@/lib/utils/containers";
-import { pinAudioCodecPreferences, pinVideoCodecPreferences } from "@/lib/youtube/align-formats-to-container";
+import { watchSettingChange } from "./watch-setting-change.svelte";
+import {
+  CONTENT_OPTIONS,
+  interruptedDownloadStore,
+  statusProgressSignal,
+} from "@/lib/ui/synced-stores.svelte";
+import {
+  getCompatibleFilename,
+  isAudioMimeNativeForContainer,
+  resolveAutoExtension,
+} from "@/lib/utils/containers";
+import {
+  pinAudioCodecPreferences,
+  pinVideoCodecPreferences,
+} from "@/lib/youtube/align-formats-to-container";
 import { resolveDownloadPlan } from "@/lib/youtube/download-plan";
 import { predictOutputSize, type SizeInputs } from "@/lib/youtube/output-size";
 import { selectVideoFormatForQuality } from "@/lib/youtube/select-video-quality";
-import { alignAudioFormatToExtension, calculateWeightedProgress } from "@/lib/youtube/video-helpers";
-import { type AdaptiveFormatItem, type CodecPreferences, DownloadType, type VideoData } from "@/types";
+import {
+  alignAudioFormatToExtension,
+  calculateWeightedProgress,
+} from "@/lib/youtube/video-helpers";
+import {
+  type AdaptiveFormatItem,
+  type CodecPreferences,
+  DownloadType,
+  type VideoData,
+} from "@/types";
 import { untrack } from "svelte";
 
-const PAGE_LOCALE = document.documentElement.lang || undefined;
-const SIZE_FORMATTER_KB = new Intl.NumberFormat(PAGE_LOCALE, {
-  style: "unit",
-  unit: "kilobyte",
-  unitDisplay: "narrow",
-  maximumFractionDigits: 0
-});
-const SIZE_FORMATTER_MB = new Intl.NumberFormat(PAGE_LOCALE, {
-  style: "unit",
-  unit: "megabyte",
-  unitDisplay: "narrow",
-  maximumFractionDigits: 2
-});
-const SIZE_FORMATTER_GB = new Intl.NumberFormat(PAGE_LOCALE, {
-  style: "unit",
-  unit: "gigabyte",
-  unitDisplay: "narrow",
-  maximumFractionDigits: 2
-});
-const APPROXIMATE_PREFIX = "~";
-const BYTES_PER_KILOBYTE = 1024;
-const BYTES_PER_MEGABYTE = BYTES_PER_KILOBYTE * 1024;
-const BYTES_PER_GIGABYTE = BYTES_PER_MEGABYTE * 1024;
+function snapshotCodecSettings() {
+  return {
+    videoCodec: CONTENT_OPTIONS.videoCodec,
+    audioCodec: CONTENT_OPTIONS.audioCodec,
+    dynamicRange: CONTENT_OPTIONS.dynamicRange,
+  };
+}
 
-export function createPanelState({ getVideoData, host }: { getVideoData: () => VideoData; host: PanelHost }) {
+export function createPanelState({
+  getVideoData,
+  host,
+}: {
+  getVideoData: () => VideoData;
+  host: PanelHost;
+}) {
   const store = createDownloadStoreState(getVideoData);
+
+  const activeEntry = untrack(() => {
+    const entry = statusProgressSignal.value[getVideoData().videoId];
+    return entry?.isDownloading ? entry : undefined;
+  });
+  const initialOptions = untrack(() => ({
+    options: CONTENT_OPTIONS,
+    videoData: getVideoData(),
+  }));
 
   let downloadId = $state<number | null>(null);
   let downloadType = $state<DownloadType>(
-    untrack(() => {
-      const entry = statusProgressSignal.value[getVideoData().videoId];
-      if (entry?.downloadType && entry.isDownloading) {
-        return entry.downloadType;
-      }
-
-      return resolveInitialDownloadType({
-        options: CONTENT_OPTIONS,
-        videoData: getVideoData()
-      });
-    })
+    activeEntry?.downloadType || resolveInitialDownloadType(initialOptions),
   );
   let extension = $state(
-    untrack(() => resolveInitialExtension({
-      options: CONTENT_OPTIONS,
-      videoData: getVideoData(),
-      downloadType
-    }))
+    untrack(() =>
+      resolveInitialExtension({
+        ...initialOptions,
+        downloadType,
+      }),
+    ),
   );
   let selectedVideoFormat = $state<AdaptiveFormatItem | null>(
     untrack(() => {
-      const entry = statusProgressSignal.value[getVideoData().videoId];
       const qualityFormat = selectVideoFormatForQuality({
-        videoData: getVideoData(),
-        options: CONTENT_OPTIONS,
-        targetExtension: extension
+        ...initialOptions,
+        targetExtension: extension,
       });
-      if (entry?.videoItag && entry.isDownloading) {
-        return getVideoData().videoFormats.find(format => format.itag === entry.videoItag) ?? qualityFormat;
-      }
-
-      return qualityFormat;
-    })
+      const activeFormat = activeEntry?.videoItag
+        ? initialOptions.videoData.videoFormats.find((format) => format.itag === activeEntry.videoItag,
+          )
+        : undefined;
+      return activeFormat ?? qualityFormat;
+    }),
   );
   const initialAudioFormat = untrack(() => {
-    const entry = statusProgressSignal.value[getVideoData().videoId];
-    if (entry?.audioItag && entry.isDownloading) {
-      return getVideoData().audioFormats.find(fmt => fmt.itag === entry.audioItag) ?? resolveInitialAudioFormat({
-        options: CONTENT_OPTIONS,
-        videoData: getVideoData()
-      });
-    }
-
-    return resolveInitialAudioFormat({
-      options: CONTENT_OPTIONS,
-      videoData: getVideoData()
-    });
+    const activeFormat = activeEntry?.audioItag
+      ? initialOptions.videoData.audioFormats.find((format) => format.itag === activeEntry.audioItag,
+        )
+      : undefined;
+    return activeFormat ?? resolveInitialAudioFormat(initialOptions);
   });
   untrack(() => syncAudioFromFormat(initialAudioFormat));
   let selectedAudioFormat = $state<AdaptiveFormatItem | null>(initialAudioFormat);
@@ -114,22 +124,18 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
   let pinnedVideoFormat = $state<AdaptiveFormatItem | null>(null);
   let pinnedAudioFormat = $state<AdaptiveFormatItem | null>(null);
   const codecPreferences: CodecPreferences = $derived.by(() => {
-    const settingsPreferences = {
-      videoCodec: CONTENT_OPTIONS.videoCodec,
-      audioCodec: CONTENT_OPTIONS.audioCodec,
-      dynamicRange: CONTENT_OPTIONS.dynamicRange
-    };
+    const settingsPreferences = snapshotCodecSettings();
     const videoPinned = pinnedVideoFormat
       ? pinVideoCodecPreferences({
-        codecPreferences: settingsPreferences,
-        videoFormat: pinnedVideoFormat
-      })
+          codecPreferences: settingsPreferences,
+          videoFormat: pinnedVideoFormat,
+        })
       : settingsPreferences;
     return pinnedAudioFormat
       ? pinAudioCodecPreferences({
-        codecPreferences: videoPinned,
-        audioFormat: pinnedAudioFormat
-      })
+          codecPreferences: videoPinned,
+          audioFormat: pinnedAudioFormat,
+        })
       : videoPinned;
   });
   let isFilenameValid = $state(true);
@@ -142,8 +148,8 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       extension,
       getVideoData,
       hasDownloadExtras: PANEL_OPTIONS.downloadExtras,
-      codecPreferences
-    })
+      codecPreferences,
+    }),
   );
   const isDownloadable = $derived(getVideoData().isDownloadable);
   const isInterrupted = $derived(!!interruptedDownloadStore.get(getVideoData().videoId));
@@ -155,23 +161,23 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       isDownloading: statusIsDownloading,
       isFailed: store.isFailed,
       isInterrupted,
-      isDone: statusIsDone
-    })
+      isDone: statusIsDone,
+    }),
   );
   const displayProgress = $derived(
     calculateWeightedProgress({
       isDownloading: statusIsDownloading,
       progress: statusEntry?.progress ?? 0,
-      progressType: statusEntry?.progressType ?? ""
-    })
+      progressType: statusEntry?.progressType ?? "",
+    }),
   );
   const fullFilename = $derived(getCompatibleFilename(`${filename}.${actualExtension}`));
   const qualityLabel = $derived(
     resolveQualityLabel({
       downloadType,
       selectedVideoFormat,
-      selectedAudioFormat
-    })
+      selectedAudioFormat,
+    }),
   );
   const { audio, caption } = createTrackStates({
     getVideoData,
@@ -185,7 +191,7 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       downloadId = value;
     },
     isDownloading: () => statusIsDownloading,
-    getExtension: () => extension
+    getExtension: () => extension,
   });
 
   const planParams = $derived(
@@ -194,14 +200,14 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       selectedVideoFormat,
       selectedAudioFormat,
       selectedCaptionTrack: caption.selectedCaptionTrack,
-      codecPreferences
-    })
+      codecPreferences,
+    }),
   );
   let sizeInputs = $state<SizeInputs | null>(null);
   $effect(() => {
     const request = {
       videoId: getVideoData().videoId,
-      params: $state.snapshot(planParams)
+      params: $state.snapshot(planParams),
     };
     let isCurrentRequest = true;
     sizeInputs = null;
@@ -210,8 +216,9 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       return;
     }
 
-    host.measureSizeInputs(request)
-      .then(inputs => {
+    host
+      .measureSizeInputs(request)
+      .then((inputs) => {
         if (isCurrentRequest) {
           sizeInputs = inputs;
         }
@@ -226,33 +233,18 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
     const plan = resolveDownloadPlan({
       videoData: getVideoData(),
       params: planParams,
-      targetExtension: actualExtension
+      targetExtension: actualExtension,
     });
-    const size = predictOutputSize({
-      type: downloadType,
-      extension: actualExtension,
-      videoFormat: plan.videoFormat,
-      audioFormat: plan.audioFormat,
-      extraAudioFormats: plan.extraAudioFormats,
-      inputs: sizeInputs
-    });
-    if (!size?.bytes) {
-      return "";
-    }
-
-    const prefix = size.isApproximate ? APPROXIMATE_PREFIX : "";
-    const megabytes = size.bytes / BYTES_PER_MEGABYTE;
-    const isLessThanMegabyte = megabytes < 1;
-    if (isLessThanMegabyte) {
-      return `${prefix}${SIZE_FORMATTER_KB.format(size.bytes / BYTES_PER_KILOBYTE)}`;
-    }
-
-    const isLessThanGigabyte = size.bytes < BYTES_PER_GIGABYTE;
-    if (isLessThanGigabyte) {
-      return `${prefix}${SIZE_FORMATTER_MB.format(megabytes)}`;
-    }
-
-    return `${prefix}${SIZE_FORMATTER_GB.format(size.bytes / BYTES_PER_GIGABYTE)}`;
+    return formatEstimatedSize(
+      predictOutputSize({
+        type: downloadType,
+        extension: actualExtension,
+        videoFormat: plan.videoFormat,
+        audioFormat: plan.audioFormat,
+        extraAudioFormats: plan.extraAudioFormats,
+        inputs: sizeInputs,
+      }),
+    );
   });
 
   $effect(() => {
@@ -263,7 +255,7 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       audioItag: selectedAudioFormat?.itag,
       audioTrackId: selectedAudioFormat?.audioTrack?.id,
       codecPreferences: $state.snapshot(codecPreferences),
-      downloadType
+      downloadType,
     });
   });
 
@@ -276,7 +268,7 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
 
     const isCurrentCompatible = isAudioMimeNativeForContainer({
       audioMimeType: currentAudioFormat.mimeType,
-      targetExtension: untrack(() => extension)
+      targetExtension: untrack(() => extension),
     });
     if (isCurrentCompatible) {
       return;
@@ -285,7 +277,7 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
     extension = resolveAutoExtension({
       extension: CONTENT_OPTIONS.ext.audio,
       mimeType: currentAudioFormat.mimeType,
-      isAudio: true
+      isAudio: true,
     });
   });
 
@@ -300,7 +292,7 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       audioFormats: getVideoData().audioFormats,
       currentFormat: selectedAudioFormat,
       targetExtension: value,
-      codecPreferences
+      codecPreferences,
     });
     if (aligned && aligned !== selectedAudioFormat) {
       selectedAudioFormat = aligned;
@@ -308,42 +300,33 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
     }
   }
 
-  let previousDefaultDownloadType = untrack(() => CONTENT_OPTIONS.defaultDownloadType);
-  $effect(() => {
-    const { defaultDownloadType } = CONTENT_OPTIONS;
-    const isUnchanged = defaultDownloadType === previousDefaultDownloadType;
-    previousDefaultDownloadType = defaultDownloadType;
-
-    if (isUnchanged) {
-      return;
-    }
-
-    untrack(() => {
-      if (statusIsDownloading) {
+  watchSettingChange({
+    read: () => CONTENT_OPTIONS.defaultDownloadType,
+    onChange({ current, previous }) {
+      const isUnchanged = current === previous;
+      if (isUnchanged || statusIsDownloading) {
         return;
       }
 
       handleDownloadTypeChange(
         resolveInitialDownloadType({
           options: CONTENT_OPTIONS,
-          videoData: getVideoData()
-        })
+          videoData: getVideoData(),
+        }),
       );
-    });
+    },
   });
 
-  let previousExtensionPreference = untrack(() => ({ ...CONTENT_OPTIONS.ext }));
-  $effect(() => {
-    const { video, audio } = CONTENT_OPTIONS.ext;
-    const previous = previousExtensionPreference;
-    previousExtensionPreference = {
-      video,
-      audio
-    };
-
-    untrack(() => {
+  watchSettingChange({
+    read: () => ({
+      video: CONTENT_OPTIONS.ext.video,
+      audio: CONTENT_OPTIONS.ext.audio,
+    }),
+    onChange({ current, previous }) {
       const isAudioDownload = downloadType === DownloadType.Audio;
-      const isRelevantChange = isAudioDownload ? audio !== previous.audio : video !== previous.video;
+      const isRelevantChange = isAudioDownload
+        ? current.audio !== previous.audio
+        : current.video !== previous.video;
       if (!isRelevantChange || statusIsDownloading) {
         return;
       }
@@ -353,45 +336,35 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
         selectedVideoFormat,
         selectedAudioFormat,
         videoData: getVideoData(),
-        codecPreferences
+        codecPreferences,
       });
       applyExtension(result.extension);
-    });
+    },
   });
 
   // Changing a codec setting in the popup reaches open panels too: it replaces the codec picked
   // here by hand, as the format setting above replaces the picked format
-  let previousCodecSettings = untrack(() => ({
-    videoCodec: CONTENT_OPTIONS.videoCodec,
-    audioCodec: CONTENT_OPTIONS.audioCodec,
-    dynamicRange: CONTENT_OPTIONS.dynamicRange
-  }));
-  $effect(() => {
-    const { videoCodec, audioCodec, dynamicRange } = CONTENT_OPTIONS;
-    const previous = previousCodecSettings;
-    previousCodecSettings = {
-      videoCodec,
-      audioCodec,
-      dynamicRange
-    };
-
-    untrack(() => {
+  watchSettingChange({
+    read: snapshotCodecSettings,
+    onChange({ current, previous }) {
       if (statusIsDownloading) {
         return;
       }
 
-      const isVideoSettingChanged = videoCodec !== previous.videoCodec || dynamicRange !== previous.dynamicRange;
+      const isVideoSettingChanged =
+        current.videoCodec !== previous.videoCodec ||
+        current.dynamicRange !== previous.dynamicRange;
       if (isVideoSettingChanged) {
         pinnedVideoFormat = null;
       }
 
-      const isAudioSettingChanged = audioCodec !== previous.audioCodec;
+      const isAudioSettingChanged = current.audioCodec !== previous.audioCodec;
       if (isAudioSettingChanged) {
         pinnedAudioFormat = null;
         // Audio-only picks follow the audio container, so re-match the pick to it under the new codec
         applyExtension(extension);
       }
-    });
+    },
   });
 
   function handleDownloadTypeChange(newType: DownloadType) {
@@ -400,7 +373,7 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       selectedVideoFormat,
       selectedAudioFormat,
       videoData: getVideoData(),
-      codecPreferences
+      codecPreferences,
     });
     downloadType = result.downloadType;
     applyExtension(result.extension);
@@ -419,7 +392,7 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
       isFilenameValid,
       fullFilename,
       videoData: getVideoData(),
-      host
+      host,
     });
   }
 
@@ -526,6 +499,6 @@ export function createPanelState({ getVideoData, host }: { getVideoData: () => V
     cancelDownload: () => sendCancelDownload(getVideoData().videoId),
     resumeDownload: startDownload,
     discardInterrupted: () => sendDiscardInterrupted(getVideoData().videoId),
-    revealDownload: () => sendRevealDownload(downloadId)
+    revealDownload: () => sendRevealDownload(downloadId),
   };
 }
