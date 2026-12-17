@@ -2,6 +2,8 @@ import { required } from "@/lib/required";
 import { clearPlayerSession, recordFrameSession, recordFrameVideo, recordPlayerSession } from "./player-session";
 import { extractPoTokenFromBody } from "./po-token-extractor";
 import { YOUTUBE_ORIGIN } from "@/lib/youtube/youtube-url";
+import { z } from "@/lib/zod";
+import { createGuard } from "@/lib/zod-guard";
 
 export { extractPoTokenFromBody } from "./po-token-extractor";
 
@@ -46,9 +48,20 @@ export function onSabrBodyCaptured(callback: (tabId: number) => void) {
   onCaptureCallback = callback;
 }
 
+// Chrome names the requesting origin in `initiator`; Firefox names the requesting document in `originUrl`
+const hasOriginUrl = createGuard(z.looseObject({ originUrl: z.string() }));
+
+function getInitiatorOrigin(details: Browser.webRequest.OnBeforeRequestDetails) {
+  if (details.initiator) {
+    return details.initiator;
+  }
+
+  return hasOriginUrl(details) && URL.canParse(details.originUrl) ? new URL(details.originUrl).origin : null;
+}
+
 function handleSabrRequest(details: Browser.webRequest.OnBeforeRequestDetails) {
   const isBackgroundTab = details.tabId < 0;
-  const isYouTubeInitiator = details.initiator === YOUTUBE_ORIGIN;
+  const isYouTubeInitiator = getInitiatorOrigin(details) === YOUTUBE_ORIGIN;
   const isOffscreenPlayer = isBackgroundTab && isYouTubeInitiator;
   const isExtensionRequest = isBackgroundTab && !isOffscreenPlayer;
   if (isExtensionRequest) {
