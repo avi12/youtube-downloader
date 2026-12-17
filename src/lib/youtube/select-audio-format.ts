@@ -1,5 +1,8 @@
 import { findOriginalAudioFormat, normalizeLanguageCode } from "./audio-format-helpers";
-import { isAudioCodecPreferredForContainer, isAudioMimeNativeForContainer } from "@/lib/utils/container-specs";
+import {
+  isAudioCodecPreferredForContainer,
+  isAudioMimeNativeForContainer,
+} from "@/lib/utils/container-specs";
 import { AudioTrackLanguageMode } from "@/types";
 import type { AdaptiveFormatItem, CodecPreferences, Prettify } from "@/types";
 
@@ -10,7 +13,8 @@ type MatchAudioFormatToLanguageParams = Prettify<{
   langCode: string;
 }>;
 function matchAudioFormatToLanguage({ audioFormats, langCode }: MatchAudioFormatToLanguageParams) {
-  return audioFormats.find(format => normalizeLanguageCode(format.audioTrack?.id ?? "") === langCode);
+  return audioFormats.find((format) => normalizeLanguageCode(format.audioTrack?.id ?? "") === langCode,
+  );
 }
 
 type PrependMatchParams = Prettify<{
@@ -18,7 +22,75 @@ type PrependMatchParams = Prettify<{
   match: AdaptiveFormatItem | undefined | null;
 }>;
 function prependMatch({ audioFormats, match }: PrependMatchParams) {
-  return match ? [match, ...audioFormats.filter(format => format !== match)] : [];
+  return match ? [match, ...audioFormats.filter((format) => format !== match)] : [];
+}
+
+type ResolveLanguageCandidatesParams = Prettify<{
+  audioFormats: AdaptiveFormatItem[];
+  originalTrack: AdaptiveFormatItem | undefined | null;
+  languageMode: AudioTrackLanguageMode;
+  customLanguage?: string;
+}>;
+function resolveModeCandidates({
+  audioFormats,
+  originalTrack,
+  languageMode,
+  customLanguage,
+}: ResolveLanguageCandidatesParams) {
+  const isCustomWithLanguage = languageMode === AudioTrackLanguageMode.Custom && customLanguage;
+  if (isCustomWithLanguage) {
+    const match =
+      matchAudioFormatToLanguage({
+        audioFormats,
+        langCode: normalizeLanguageCode(customLanguage),
+      }) ??
+      matchAudioFormatToLanguage({
+        audioFormats,
+        langCode: FALLBACK_LANGUAGE_CODE,
+      });
+    return prependMatch({
+      audioFormats,
+      match,
+    });
+  }
+
+  const isOriginalLanguageMode = languageMode === AudioTrackLanguageMode.OriginalLanguage;
+  if (!isOriginalLanguageMode) {
+    return [];
+  }
+
+  return prependMatch({
+    audioFormats,
+    match: originalTrack,
+  });
+}
+
+type ResolveLocaleCandidatesParams = Prettify<{
+  audioFormats: AdaptiveFormatItem[];
+  locale: string;
+  browserLanguage?: string;
+}>;
+function resolveLocaleCandidates({
+  audioFormats,
+  locale,
+  browserLanguage,
+}: ResolveLocaleCandidatesParams) {
+  const langPriority = [locale, browserLanguage, FALLBACK_LANGUAGE_CODE].filter((lang): lang is string => !!lang,
+  );
+  for (const lang of langPriority) {
+    const match = matchAudioFormatToLanguage({
+      audioFormats,
+      langCode: normalizeLanguageCode(lang),
+    });
+    if (match) {
+      return prependMatch({
+        audioFormats,
+        match,
+      });
+    }
+  }
+
+  return [];
 }
 
 type SelectPreferredAudioFormatParams = Prettify<{
@@ -35,71 +107,38 @@ export function selectPreferredAudioFormat({
   languageMode,
   locale,
   browserLanguage,
-  customLanguage
+  customLanguage,
 }: SelectPreferredAudioFormatParams) {
   const hasFormats = audioFormats.length > 0;
   if (!hasFormats) {
     return null;
   }
 
-  const isWebm = videoMimeType.includes("webm");
   const originalTrack = findOriginalAudioFormat(audioFormats);
-
-  let candidates: AdaptiveFormatItem[] = [];
-  const isCustomWithLanguage = languageMode === AudioTrackLanguageMode.Custom && customLanguage;
-  if (isCustomWithLanguage) {
-    const langCode = normalizeLanguageCode(customLanguage);
-    const match = matchAudioFormatToLanguage({
-      audioFormats,
-      langCode
-    })
-      ?? matchAudioFormatToLanguage({
+  const modeCandidates = resolveModeCandidates({
+    audioFormats,
+    originalTrack,
+    languageMode,
+    customLanguage,
+  });
+  const languageCandidates = modeCandidates.length
+    ? modeCandidates
+    : resolveLocaleCandidates({
         audioFormats,
-        langCode: FALLBACK_LANGUAGE_CODE
+        locale,
+        browserLanguage,
       });
-    candidates = prependMatch({
-      audioFormats,
-      match
-    });
-  } else {
-    const isOriginalLanguageMode = languageMode === AudioTrackLanguageMode.OriginalLanguage;
-    if (isOriginalLanguageMode) {
-      candidates = prependMatch({
+  const fallbackCandidates = originalTrack
+    ? prependMatch({
         audioFormats,
-        match: originalTrack
-      });
-    }
-  }
+        match: originalTrack,
+      })
+    : audioFormats;
+  const candidates = languageCandidates.length ? languageCandidates : fallbackCandidates;
 
-  const hasCandidates = candidates.length > 0;
-  if (!hasCandidates) {
-    const langPriority = [locale, browserLanguage, FALLBACK_LANGUAGE_CODE]
-      .filter((lang): lang is string => !!lang);
-    for (const lang of langPriority) {
-      const match = matchAudioFormatToLanguage({
-        audioFormats,
-        langCode: normalizeLanguageCode(lang)
-      });
-      if (match) {
-        candidates = prependMatch({
-          audioFormats,
-          match
-        });
-        break;
-      }
-    }
-  }
-
-  const isStillNoCandidates = !candidates.length;
-  if (isStillNoCandidates) {
-    candidates = originalTrack ? prependMatch({
-      audioFormats,
-      match: originalTrack
-    }) : audioFormats;
-  }
-
+  const isWebm = videoMimeType.includes("webm");
   if (isWebm) {
-    return candidates.find(format => format.mimeType.includes("webm")) ?? candidates[0] ?? null;
+    return candidates.find((format) => format.mimeType.includes("webm")) ?? candidates[0] ?? null;
   }
 
   return candidates[0] ?? null;
@@ -126,15 +165,16 @@ export function alignAudioFormatToExtension({
   audioFormats,
   currentFormat,
   targetExtension,
-  codecPreferences
+  codecPreferences,
 }: AlignAudioFormatToExtensionParams) {
-  const offeredMimeTypes = audioFormats.map(format => format.mimeType);
-  const isCurrentPreferred = currentFormat
-    && isAudioCodecPreferredForContainer({
+  const offeredMimeTypes = audioFormats.map((format) => format.mimeType);
+  const isCurrentPreferred =
+    currentFormat &&
+    isAudioCodecPreferredForContainer({
       audioMimeType: currentFormat.mimeType,
       targetExtension,
       codecPreferences,
-      offeredMimeTypes
+      offeredMimeTypes,
     });
   if (isCurrentPreferred) {
     return currentFormat;
@@ -142,22 +182,28 @@ export function alignAudioFormatToExtension({
 
   const selectedTrackId = currentFormat?.audioTrack?.id;
   const sameTrackCandidates = selectedTrackId
-    ? audioFormats.filter(format => format.audioTrack?.id === selectedTrackId)
+    ? audioFormats.filter((format) => format.audioTrack?.id === selectedTrackId)
     : audioFormats;
   const candidates = sameTrackCandidates.length ? sameTrackCandidates : audioFormats;
-  const preferredFormats = candidates.filter(format => isAudioCodecPreferredForContainer({
-    audioMimeType: format.mimeType,
-    targetExtension,
-    codecPreferences,
-    offeredMimeTypes
-  }));
-  const nativeFormats = candidates.filter(format => isAudioMimeNativeForContainer({
-    audioMimeType: format.mimeType,
-    targetExtension
-  }));
+  const preferredFormats = candidates.filter((format) =>
+    isAudioCodecPreferredForContainer({
+      audioMimeType: format.mimeType,
+      targetExtension,
+      codecPreferences,
+      offeredMimeTypes,
+    }),
+  );
+  const nativeFormats = candidates.filter((format) =>
+    isAudioMimeNativeForContainer({
+      audioMimeType: format.mimeType,
+      targetExtension,
+    }),
+  );
 
-  return pickBestByBitrate(preferredFormats)
-    ?? pickBestByBitrate(nativeFormats)
-    ?? pickBestByBitrate(candidates)
-    ?? currentFormat;
+  return (
+    pickBestByBitrate(preferredFormats) ??
+    pickBestByBitrate(nativeFormats) ??
+    pickBestByBitrate(candidates) ??
+    currentFormat
+  );
 }
