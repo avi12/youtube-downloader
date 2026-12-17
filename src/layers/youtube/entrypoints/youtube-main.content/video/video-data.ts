@@ -1,4 +1,8 @@
-import { capturedPoToken, capturedPoTokenVideoId, setPoTokenCredentials } from "./captured-credentials";
+import {
+  capturedPoToken,
+  capturedPoTokenVideoId,
+  setPoTokenCredentials
+} from "./captured-credentials";
 import {
   extractGenresFromKeywords,
   fetchYouTubeMusicGenres,
@@ -14,7 +18,6 @@ import { generatePoToken } from "#youtube/lib/youtube/po-token-generator";
 
 const log = createLogger(LogScope.Main);
 
-
 export const videoDataCache = new Map<string, VideoData>();
 
 export function readYtcfg() {
@@ -24,6 +27,32 @@ export function readYtcfg() {
   };
 }
 
+function resolveTrackTags(video: VideoData) {
+  const videoDetails = video.playerResponse?.videoDetails;
+  const titleMeta = video.isMusic ? parseMusicTitle(video.title) : null;
+  const descriptionMeta = video.isMusic
+    ? parseDescriptionMetadata(videoDetails?.shortDescription ?? "")
+    : null;
+  const title = descriptionMeta?.songTitle || titleMeta?.songTitle || video.title;
+  const artist = descriptionMeta?.artist || titleMeta?.fullArtist || videoDetails?.author || "";
+  const albumArtist = descriptionMeta?.mainArtist || titleMeta?.mainArtist || undefined;
+
+  return {
+    title,
+    artist,
+    albumArtist: albumArtist !== artist ? albumArtist : undefined,
+    album: descriptionMeta?.album
+  };
+}
+
+async function resolveGenres(video: VideoData) {
+  const genres = extractGenresFromKeywords({
+    keywords: video.playerResponse?.videoDetails?.keywords ?? [],
+    genreSet: video.isMusic ? await fetchYouTubeMusicGenres() : new Set<string>()
+  });
+  return genres.length > 0 ? genres : undefined;
+}
+
 export async function buildVideoMetadata(videoId: string) {
   const cached = videoDataCache.get(videoId);
   if (!cached) {
@@ -31,36 +60,17 @@ export async function buildVideoMetadata(videoId: string) {
   }
 
   const videoDetails = cached.playerResponse?.videoDetails;
-  const microformat = cached.playerResponse?.microformat;
-
-  const renderer = microformat?.playerMicroformatRenderer;
-  const description = videoDetails?.shortDescription ?? "";
-  const titleMeta = cached.isMusic ? parseMusicTitle(cached.title) : null;
-  const descriptionMeta = cached.isMusic ? parseDescriptionMetadata(description) : null;
-  const keywords = videoDetails?.keywords ?? [];
-  const genreSet = cached.isMusic ? await fetchYouTubeMusicGenres() : new Set<string>();
-  const genres = extractGenresFromKeywords({
-    keywords,
-    genreSet
-  });
-
-  const title = descriptionMeta?.songTitle || titleMeta?.songTitle || cached.title;
-  const artist = descriptionMeta?.artist || titleMeta?.fullArtist || videoDetails?.author || "";
-  const albumArtist = descriptionMeta?.mainArtist || titleMeta?.mainArtist || undefined;
-  const isGenresPresent = genres.length > 0;
-
-  const youtubeThumbnailUrl = videoDetails?.thumbnail?.thumbnails?.at(-1)?.url;
-  const searchQuery = `${artist} ${title}`.trim();
-  const musicThumbnailUrl = cached.isMusic ? await fetchMusicThumbnailUrl(searchQuery) : undefined;
+  const tags = resolveTrackTags(cached);
+  const genres = await resolveGenres(cached);
+  const musicThumbnailUrl = cached.isMusic
+    ? await fetchMusicThumbnailUrl(`${tags.artist} ${tags.title}`.trim())
+    : undefined;
 
   return {
-    title,
-    artist,
-    albumArtist: albumArtist !== artist ? albumArtist : undefined,
-    album: descriptionMeta?.album,
-    genres: isGenresPresent ? genres : undefined,
-    date: renderer?.publishDate,
-    thumbnailUrl: musicThumbnailUrl ?? youtubeThumbnailUrl,
+    ...tags,
+    genres,
+    date: cached.playerResponse?.microformat?.playerMicroformatRenderer?.publishDate,
+    thumbnailUrl: musicThumbnailUrl ?? videoDetails?.thumbnail?.thumbnails?.at(-1)?.url,
     lengthSeconds: Number(videoDetails?.lengthSeconds) || undefined,
     isMusic: cached.isMusic
   };
@@ -110,4 +120,3 @@ export async function generatePoTokenIfNeeded(videoData: VideoData) {
     log.warn("PO token generation failed:", lastError);
   }
 }
-
