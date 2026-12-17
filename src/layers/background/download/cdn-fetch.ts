@@ -11,6 +11,7 @@ const FETCH_HEADER_TIMEOUT_MS = 30_000;
 const HTTP_STATUS_RANGE_NOT_SATISFIABLE = 416;
 const HTTP_STATUS_OK = 200;
 const HTTP_STATUS_TOO_MANY_REQUESTS = 429;
+const HTTP_STATUS_SERVER_ERROR_MIN = 500;
 type MergeUint8ArraysParams = Prettify<{
   first: Uint8Array;
   second: Uint8Array;
@@ -54,6 +55,66 @@ async function attemptFetch({ url, signal, byteOffset }: AttemptFetchParams) {
   }
 }
 
+type WaitBeforeRetryParams = Prettify<{
+  attempt: number;
+  reason: string;
+  error?: unknown;
+}>;
+async function waitBeforeRetry({ attempt, reason, error }: WaitBeforeRetryParams) {
+  const delay = Math.min(RETRY_BASE_DELAY_MS * (2 ** attempt), RETRY_MAX_DELAY_MS);
+  const message = `${reason}, retrying (${attempt + 1}/${MAX_CDN_RETRY_ATTEMPTS})`;
+  if (error === undefined) {
+    log.warn(message);
+  } else {
+    log.warn(message, error);
+  }
+
+  await new Promise<void>(resolve => setTimeout(resolve, delay));
+}
+
+type AppendDataParams = Prettify<{
+  partialData: Uint8Array | null;
+  data: Uint8Array;
+}>;
+function appendData({ partialData, data }: AppendDataParams) {
+  return partialData ? mergeUint8Arrays({
+    first: partialData,
+    second: data
+  }) : data;
+}
+
+function isRetryableStatus(status: number) {
+  return status >= HTTP_STATUS_SERVER_ERROR_MIN || status === HTTP_STATUS_TOO_MANY_REQUESTS;
+}
+
+type ReadResponseBodyParams = Prettify<{
+  response: Response;
+  onBytes: (bytes: number) => void;
+  onChunk?: (chunk: Uint8Array) => void;
+}>;
+async function readResponseBody({ response, onBytes, onChunk }: ReadResponseBodyParams) {
+  if (!response.body) {
+    const buffer = await response.arrayBuffer();
+    onBytes(buffer.byteLength);
+    return new Uint8Array(buffer);
+  }
+
+  return readStreamToBuffer({
+    reader: response.body.getReader(),
+    expectedBytes: parseInt(response.headers.get("Content-Length") ?? "0", 10),
+    onBytesReceived: onBytes,
+    onChunk
+  });
+}
+
+async function fetchOutcome(params: AttemptFetchParams) {
+  try {
+    return { response: await attemptFetch(params) };
+  } catch (error) {
+    return { error };
+  }
+}
+
 type FetchWithProgressParams = Prettify<{
   url: string;
   signal: AbortSignal;
@@ -71,40 +132,34 @@ export async function fetchWithProgress(
   }
 
   let consecutiveRetries = 0;
+  function onBytes(bytes: number) {
+    byteOffset += bytes;
+    onBytesReceived(bytes);
+  }
 
   while (true) {
     const isLastAttempt = consecutiveRetries >= MAX_CDN_RETRY_ATTEMPTS;
+    const outcome = await fetchOutcome({
+      url,
+      signal,
+      byteOffset
+    });
+    if (!outcome.response) {
+      if (signal.aborted || isLastAttempt) {
+        throw outcome.error;
+      }
 
-    let response: Response | undefined;
-    try {
-      response = await attemptFetch({
-        url,
-        signal,
-        byteOffset
+      await waitBeforeRetry({
+        attempt: consecutiveRetries,
+        reason: `CDN fetch error at byte ${byteOffset}`,
+        error: outcome.error
       });
-    } catch (fetchError) {
-      if (signal.aborted) {
-        throw fetchError;
-      }
-
-      if (isLastAttempt) {
-        throw fetchError;
-      }
-
-      const delay = Math.min(RETRY_BASE_DELAY_MS * (2 ** consecutiveRetries), RETRY_MAX_DELAY_MS);
-      log.warn(`CDN fetch error at byte ${byteOffset}, retrying (${consecutiveRetries + 1}/${MAX_CDN_RETRY_ATTEMPTS})`, fetchError);
-      await new Promise<void>(resolve => setTimeout(resolve, delay));
       consecutiveRetries++;
       continue;
     }
 
-    if (!response) {
-      consecutiveRetries++;
-      continue;
-    }
-
-    const isRangeNotSatisfiable = response.status === HTTP_STATUS_RANGE_NOT_SATISFIABLE;
-    if (isRangeNotSatisfiable) {
+    const { response } = outcome;
+    if (response.status === HTTP_STATUS_RANGE_NOT_SATISFIABLE) {
       if (partialData?.byteLength) {
         return partialData;
       }
@@ -112,18 +167,16 @@ export async function fetchWithProgress(
       throw new Error(`HTTP ${HTTP_STATUS_RANGE_NOT_SATISFIABLE} Range Not Satisfiable`);
     }
 
-    const isResponseError = !response.ok;
-    if (isResponseError) {
-      const isRetryable = response.status >= 500
-        || response.status === HTTP_STATUS_TOO_MANY_REQUESTS;
-      const isUnrecoverable = !isRetryable || isLastAttempt;
+    if (!response.ok) {
+      const isUnrecoverable = !isRetryableStatus(response.status) || isLastAttempt;
       if (isUnrecoverable) {
         throw new Error(`HTTP ${response.status} fetching stream`);
       }
 
-      const delay = Math.min(RETRY_BASE_DELAY_MS * (2 ** consecutiveRetries), RETRY_MAX_DELAY_MS);
-      log.warn(`CDN HTTP ${response.status} at byte ${byteOffset}, retrying (${consecutiveRetries + 1}/${MAX_CDN_RETRY_ATTEMPTS})`);
-      await new Promise<void>(resolve => setTimeout(resolve, delay));
+      await waitBeforeRetry({
+        attempt: consecutiveRetries,
+        reason: `CDN HTTP ${response.status} at byte ${byteOffset}`
+      });
       consecutiveRetries++;
       continue;
     }
@@ -140,53 +193,31 @@ export async function fetchWithProgress(
     }
 
     consecutiveRetries = 0;
-
     try {
-      let newData: Uint8Array;
-      if (!response.body) {
-        const buffer = await response.arrayBuffer();
-        onBytesReceived(buffer.byteLength);
-        byteOffset += buffer.byteLength;
-        newData = new Uint8Array(buffer);
-      } else {
-        const contentLength = parseInt(response.headers.get("Content-Length") ?? "0", 10);
-        newData = await readStreamToBuffer({
-          reader: response.body.getReader(),
-          expectedBytes: contentLength,
-          onBytesReceived(bytes) {
-            byteOffset += bytes;
-            onBytesReceived(bytes);
-          },
-          onChunk
-        });
-      }
-
-      return partialData ? mergeUint8Arrays({
-        first: partialData,
-        second: newData
-      }) : newData;
+      return appendData(
+               partialData, await readResponseBody({
+        response,
+        onBytes,
+        onChunk
+      })
+             );
     } catch (error) {
-      const isStreamStall = error instanceof StreamStallError;
-      const isStreamStallInStreamingMode = isStreamStall && !!onChunk;
-      if (isStreamStallInStreamingMode) {
-        return new Uint8Array(0);
-      }
-
-      const isRetryExhausted = consecutiveRetries >= MAX_CDN_RETRY_ATTEMPTS;
-      const isUnrecoverableError = !isStreamStall || isRetryExhausted;
-      if (isUnrecoverableError) {
+      if (!(error instanceof StreamStallError)) {
         throw error;
       }
 
-      partialData = partialData
-        ? mergeUint8Arrays({
-          first: partialData,
-          second: error.partialData
-        })
-        : error.partialData;
-      const delay = Math.min(RETRY_BASE_DELAY_MS * (2 ** consecutiveRetries), RETRY_MAX_DELAY_MS);
-      log.warn(`CDN stream interrupted at byte ${byteOffset}, retrying (${consecutiveRetries + 1}/${MAX_CDN_RETRY_ATTEMPTS})`);
-      await new Promise<void>(resolve => setTimeout(resolve, delay));
+      if (onChunk) {
+        return new Uint8Array(0);
+      }
+
+      partialData = appendData({
+        partialData,
+        data: error.partialData
+      });
+      await waitBeforeRetry({
+        attempt: consecutiveRetries,
+        reason: `CDN stream interrupted at byte ${byteOffset}`
+      });
       consecutiveRetries++;
     }
   }
