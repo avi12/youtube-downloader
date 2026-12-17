@@ -5,12 +5,13 @@ import {
 } from "./helpers/playlist-batch-ops";
 import { ZIP_PROGRESS_KEY_PREFIX } from "@/lib/storage/storage";
 import { statusProgressSignal } from "@/lib/ui/synced-stores.svelte";
-import type {PlaylistDownloadMode,
-  PlaylistOutputMode} from "@/types";
-import {
-  type DownloadRequest,
-  type Options,
-  type VideoData
+import type {
+  DownloadRequest,
+  Options,
+  PlaylistDownloadMode,
+  PlaylistOutputMode,
+  Prettify,
+  VideoData
 } from "@/types";
 import { SvelteSet } from "svelte/reactivity";
 import { checkedPlaylistVideos } from "#youtube/lib/ui/playlist-selection.svelte";
@@ -27,17 +28,26 @@ export const batchStarter = $state({ isSelection: false });
 export const batchVideoIds = new SvelteSet<string>();
 export const batchCanceledIds = new SvelteSet<string>();
 
+function resetSharedBatchStatus() {
+  batchDownloadStatus.isRunning = false;
+  batchDownloadStatus.isZipBatch = false;
+  batchVideoIds.clear();
+  batchCanceledIds.clear();
+}
+
+type CreateBatchDownloadStateParams = Prettify<{
+  getOutputMode: () => PlaylistOutputMode;
+  getDownloadMode: () => PlaylistDownloadMode;
+  buildEffectiveOptions: () => Options;
+  getEffectiveZipName: () => string;
+}>;
+
 export function createBatchDownloadState({
   getOutputMode,
   getDownloadMode,
   buildEffectiveOptions,
   getEffectiveZipName
-}: {
-  getOutputMode: () => PlaylistOutputMode;
-  getDownloadMode: () => PlaylistDownloadMode;
-  buildEffectiveOptions: () => Options;
-  getEffectiveZipName: () => string;
-}) {
+}: CreateBatchDownloadStateParams) {
   let isDownloading = $state(false);
   let totalCount = $state(0);
   let error = $state("");
@@ -49,6 +59,31 @@ export function createBatchDownloadState({
   // The background marks every queued video as downloading before any work starts, so a
   // finished entry seen earlier is left over from a previous download and doesn't count
   const batchStartedIds = new SvelteSet<string>();
+
+  function finishBatch(progress: number) {
+    completedBatchProgress = progress;
+    isDownloading = false;
+    resetSharedBatchStatus();
+  }
+
+  function isZipPending() {
+    if (!currentZipBundleId) {
+      return false;
+    }
+
+    const zipEntry = statusProgressSignal.value[`${ZIP_PROGRESS_KEY_PREFIX}${currentZipBundleId}`];
+    const isZipSettled = zipEntry?.isDone || zipEntry?.isFailed;
+    if (!isZipSettled) {
+      return true;
+    }
+
+    if (zipEntry?.isFailed) {
+      error = ZIP_NOT_SAVED_MESSAGE;
+    }
+
+    currentZipBundleId = null;
+    return false;
+  }
 
   $effect(() => {
     for (const { videoId } of activeDownloadRequests) {
@@ -81,28 +116,11 @@ export function createBatchDownloadState({
       return;
     }
 
-    const isWaitingForZip = currentZipBundleId;
-    if (isWaitingForZip) {
-      const zipEntry = statusProgressSignal.value[`${ZIP_PROGRESS_KEY_PREFIX}${currentZipBundleId}`];
-      const isZipSettled = zipEntry?.isDone || zipEntry?.isFailed;
-      if (!isZipSettled) {
-        return;
-      }
-
-      if (zipEntry?.isFailed) {
-        error = ZIP_NOT_SAVED_MESSAGE;
-      }
-
-      currentZipBundleId = null;
+    if (isZipPending()) {
+      return;
     }
 
-    completedBatchProgress = FULL_PROGRESS_PERCENT;
-    isDownloading = false;
-    batchDownloadStatus.isRunning = false;
-    batchDownloadStatus.isZipBatch = false;
-
-    batchVideoIds.clear();
-    batchCanceledIds.clear();
+    finishBatch(FULL_PROGRESS_PERCENT);
   });
 
   async function startDownload(videos: readonly VideoData[]) {
@@ -155,12 +173,7 @@ export function createBatchDownloadState({
       : [];
     await cancelDownloads([...unfinishedIds, ...otherVideoIds.filter(videoId => !unfinishedIds.includes(videoId))]);
 
-    completedBatchProgress = 0;
-    isDownloading = false;
-    batchDownloadStatus.isRunning = false;
-    batchDownloadStatus.isZipBatch = false;
-    batchVideoIds.clear();
-    batchCanceledIds.clear();
+    finishBatch(0);
     currentZipBundleId = null;
   }
 
