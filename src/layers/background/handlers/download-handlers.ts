@@ -3,10 +3,10 @@ import {
   clearInFlightDownload,
   dropPendingRetry,
   handleTerminalFailure,
+  handleUnavailableVideo,
   reportDownloadFailed,
   startBackgroundDownload
 } from "@/layers/background/download/background-downloader";
-import { reportVideoUnavailable } from "@/layers/background/download/download-failure-reporter";
 import { tryDirectUrlDownload } from "@/layers/background/download/direct-url-download";
 import {
   downloadViaWatchPage,
@@ -288,9 +288,7 @@ export function registerDownloadHandlers() {
     }
 
     if (isUnavailable) {
-      clearInFlightDownload(videoId);
-      await dropPendingRetry(videoId);
-      await reportVideoUnavailable({
+      await handleUnavailableVideo({
         videoId,
         tabId
       });

@@ -440,6 +440,25 @@ export async function handleTerminalFailure({ videoId, tabId, request }: HandleT
   });
 }
 
+// The video is gone (removed, private or region-blocked), so retrying can't recover it
+export async function handleUnavailableVideo({ videoId, tabId, request }: HandleTerminalFailureParams) {
+  const failedRequest = inFlightDownloads.get(videoId)?.request ?? request;
+  clearInFlightDownload(videoId);
+  await dropPendingRetry(videoId);
+
+  if (failedRequest) {
+    reportPlaylistBundleFailure({
+      request: failedRequest,
+      tabId
+    });
+  }
+
+  await reportVideoUnavailable({
+    videoId,
+    tabId
+  });
+}
+
 registerOnlineRetryListener(startBackgroundDownload);
 
 export function cancelBackgroundDownload(videoId: string) {
@@ -543,18 +562,10 @@ export async function startBackgroundDownload({ request: originalRequest, tabId 
     // The video is gone (removed/private/region-blocked) - retrying can't recover
     // it, so skip the retry path and surface the terminal "unavailable" state.
     if (isVideoUnavailableError(error)) {
-      clearAutoRetryCounter(videoId);
-      inFlightDownloads.delete(videoId);
-      await dropPendingRetry(videoId);
-
-      reportPlaylistBundleFailure({
-        request,
-        tabId
-      });
-
-      await reportVideoUnavailable({
+      await handleUnavailableVideo({
         videoId,
-        tabId
+        tabId,
+        request
       });
       return;
     }
