@@ -19,12 +19,12 @@ import { clearIframeAutoRetry } from "./iframe-auto-retries";
 import { buildEffectiveSabrConfig } from "./sabr-utils";
 import { sendNetworkChunkToOffscreen, sendStreamFinishedMarker } from "./stream-chunk-transfer";
 import { buildSubtitleTracks } from "./subtitle-track-builder";
-import { MessageType, sendMessage, sendMessageToTab } from "@/lib/messaging/messaging";
+import { MessageType, sendMessageToTab } from "@/lib/messaging/messaging";
 import { OffscreenMessageType, sendToOffscreen } from "@/lib/messaging/offscreen-messaging";
 import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import { AUDIO_EXTRA_STREAM_PREFIX, DownloadType, ProgressType, StreamType } from "@/types";
-import type { DownloadRequest, Prettify, VideoMetadata } from "@/types";
+import type { DownloadRequest, Prettify, VideoMetadata, VideoTabParams } from "@/types";
 import { resolveDirectUrls } from "#background/lib/youtube/direct-player";
 import { withPlayerSession } from "#background/lib/youtube/sabr/player-session";
 
@@ -47,25 +47,6 @@ const inFlightDownloads = new Map<string, {
   request: DownloadRequest;
   tabId: number;
 }>();
-
-// The bundle lives in the processor, which zips what finished once every video is accounted for
-function reportPlaylistBundleFailure({ request, tabId }: {
-  request: DownloadRequest;
-  tabId: number;
-}) {
-  if (!request.playlistId) {
-    return;
-  }
-
-  sendMessage(MessageType.PlaylistBundleFailure, {
-    videoId: request.videoId,
-    tabId,
-    playlistId: request.playlistId,
-    playlistTitle: request.playlistTitle,
-    playlistTotalCount: request.playlistTotalCount,
-    sourceUrl: request.sourceUrl
-  }).catch(() => {});
-}
 
 export function clearInFlightDownload(videoId: string) {
   inFlightDownloads.delete(videoId);
@@ -396,13 +377,7 @@ export { dropPendingRetry, reportDownloadFailed };
 // SABR/CDN/iframe fallback). Auto-retries the whole pipeline with backoff before
 // surfacing the manual Retry state, so a transient cold-session failure recovers
 // on its own instead of silently resetting the button.
-type HandleTerminalFailureParams = Prettify<{
-  videoId: string;
-  tabId: number;
-  // For a download the page ran, which the background holds no request of its own for
-  request?: DownloadRequest;
-}>;
-export async function handleTerminalFailure({ videoId, tabId, request }: HandleTerminalFailureParams) {
+export async function handleTerminalFailure({ videoId, tabId }: VideoTabParams) {
   if (isVideoCancelled(videoId)) {
     clearCancelledVideo(videoId);
     clearAutoRetryCounter(videoId);
@@ -425,15 +400,6 @@ export async function handleTerminalFailure({ videoId, tabId, request }: HandleT
 
   clearAutoRetryCounter(videoId);
   inFlightDownloads.delete(videoId);
-
-  const failedRequest = inFlight?.request ?? request;
-  if (failedRequest) {
-    reportPlaylistBundleFailure({
-      request: failedRequest,
-      tabId: effectiveTabId
-    });
-  }
-
   await reportDownloadFailed({
     videoId,
     tabId: effectiveTabId
@@ -441,18 +407,9 @@ export async function handleTerminalFailure({ videoId, tabId, request }: HandleT
 }
 
 // The video is gone (removed, private or region-blocked), so retrying can't recover it
-export async function handleUnavailableVideo({ videoId, tabId, request }: HandleTerminalFailureParams) {
-  const failedRequest = inFlightDownloads.get(videoId)?.request ?? request;
+export async function handleUnavailableVideo({ videoId, tabId }: VideoTabParams) {
   clearInFlightDownload(videoId);
   await dropPendingRetry(videoId);
-
-  if (failedRequest) {
-    reportPlaylistBundleFailure({
-      request: failedRequest,
-      tabId
-    });
-  }
-
   await reportVideoUnavailable({
     videoId,
     tabId
@@ -564,8 +521,7 @@ export async function startBackgroundDownload({ request: originalRequest, tabId 
     if (isVideoUnavailableError(error)) {
       await handleUnavailableVideo({
         videoId,
-        tabId,
-        request
+        tabId
       });
       return;
     }
@@ -595,12 +551,6 @@ export async function startBackgroundDownload({ request: originalRequest, tabId 
     log.warn("Background download failed:", error);
     clearAutoRetryCounter(videoId);
     inFlightDownloads.delete(videoId);
-
-    reportPlaylistBundleFailure({
-      request,
-      tabId
-    });
-
     await reportDownloadFailed({
       videoId,
       tabId

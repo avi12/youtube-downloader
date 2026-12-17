@@ -10,7 +10,13 @@ const MAX_IDLE_MS_BY_PHASE: Record<VideoPhase, number> = {
   [VideoPhase.Processing]: 10 * 60 * 1_000
 };
 
-const completionCallbacks = new Map<string, Set<() => void>>();
+// How a video's download ended, so whoever waits on it can account for a failure
+export enum VideoOutcome {
+  Finished = "finished",
+  Failed = "failed"
+}
+
+const completionCallbacks = new Map<string, Set<(outcome: VideoOutcome) => void>>();
 
 const activityCallbacks = new Map<string, Set<(phase: VideoPhase) => void>>();
 
@@ -36,7 +42,7 @@ export async function awaitVideoComplete({ videoId, signal }: {
   videoId: string;
   signal?: AbortSignal;
 }) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<VideoOutcome>((resolve, reject) => {
     let timeoutId: ReturnType<typeof setTimeout>;
     function settle() {
       clearTimeout(timeoutId);
@@ -55,9 +61,9 @@ export async function awaitVideoComplete({ videoId, signal }: {
     const removeCompletion = addCallback({
       callbacks: completionCallbacks,
       videoId,
-      callback() {
+      callback(outcome: VideoOutcome) {
         settle();
-        resolve();
+        resolve(outcome);
       }
     });
     const removeActivity = addCallback({
@@ -82,10 +88,27 @@ export function touchVideoActivity({ videoId, phase }: {
   }
 }
 
-export function signalVideoComplete(videoId: string) {
+function settleVideo({ videoId, outcome }: {
+  videoId: string;
+  outcome: VideoOutcome;
+}) {
   for (const callback of completionCallbacks.get(videoId) ?? []) {
-    callback();
+    callback(outcome);
   }
+}
+
+export function signalVideoComplete(videoId: string) {
+  settleVideo({
+    videoId,
+    outcome: VideoOutcome.Finished
+  });
+}
+
+export function signalVideoFailed(videoId: string) {
+  settleVideo({
+    videoId,
+    outcome: VideoOutcome.Failed
+  });
 }
 
 

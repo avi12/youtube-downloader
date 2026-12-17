@@ -1,5 +1,5 @@
 import { removeFromPopupList } from "@/layers/background/queue/popup-list";
-import { signalVideoComplete } from "@/layers/background/queue/sequential-queue";
+import { signalVideoFailed } from "@/layers/background/queue/sequential-queue";
 import { MessageType, sendMessageToTab } from "@/lib/messaging/messaging";
 import { mutateStorageItem, statusProgressItem } from "@/lib/storage/storage";
 import { ProgressType } from "@/types";
@@ -31,7 +31,7 @@ export async function reportDownloadFailed({ videoId, tabId }: VideoTabParams) {
 });
 
   await removeFromPopupList(videoId);
-  signalVideoComplete(videoId);
+  signalVideoFailed(videoId);
 }
 
 // Terminal state for videos YouTube reports as unplayable (removed, private, or
@@ -65,5 +65,5 @@ export async function reportVideoUnavailable({ videoId, tabId }: VideoTabParams)
 });
 
   await removeFromPopupList(videoId);
-  signalVideoComplete(videoId);
+  signalVideoFailed(videoId);
 }

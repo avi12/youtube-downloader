@@ -1,4 +1,11 @@
-import { awaitVideoComplete, signalVideoComplete, touchVideoActivity, VideoPhase } from "./sequential-queue";
+import {
+  awaitVideoComplete,
+  signalVideoComplete,
+  signalVideoFailed,
+  touchVideoActivity,
+  VideoOutcome,
+  VideoPhase
+} from "./sequential-queue";
 import { strict as assert } from "node:assert";
 import { mock, test } from "node:test";
 
@@ -72,4 +79,25 @@ await test("a completed video resolves", async () => {
   signalVideoComplete("finished-video");
   await settlePromises();
   assert.equal(readOutcome(), "done");
+});
+
+// A waiter that accounts for failures (such as a playlist ZIP) must tell a failed video from a saved one
+const OUTCOME_CASES = [
+  {
+    signal: signalVideoComplete,
+    expected: VideoOutcome.Finished
+  },
+  {
+    signal: signalVideoFailed,
+    expected: VideoOutcome.Failed
+  }
+] as const;
+
+await test("a settled video resolves with how it ended", async () => {
+  for (const { signal, expected } of OUTCOME_CASES) {
+    const videoId = `settled-${expected}`;
+    const outcome = awaitVideoComplete({ videoId });
+    signal(videoId);
+    assert.equal(await outcome, expected);
+  }
 });
