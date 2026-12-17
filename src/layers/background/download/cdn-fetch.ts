@@ -132,6 +132,7 @@ export async function fetchWithProgress(
   }
 
   let consecutiveRetries = 0;
+  let stallsWithoutProgress = 0;
   function onBytes(bytes: number) {
     byteOffset += bytes;
     onBytesReceived(bytes);
@@ -209,6 +210,13 @@ export async function fetchWithProgress(
 
       if (onChunk) {
         return new Uint8Array(0);
+      }
+
+      // A stream that keeps stalling without delivering a byte would otherwise retry forever
+      stallsWithoutProgress = error.partialData.byteLength > 0 ? 0 : stallsWithoutProgress + 1;
+
+      if (stallsWithoutProgress > MAX_CDN_RETRY_ATTEMPTS) {
+        throw error;
       }
 
       partialData = appendData({
