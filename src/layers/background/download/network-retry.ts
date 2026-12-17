@@ -93,7 +93,7 @@ export function isRecoverableError(error: unknown) {
 }
 
 // The video itself is gone (removed, private, or region-blocked), so retrying
-// can't help. LOGIN_REQUIRED is deliberately excluded: on the ANDROID_VR path it
+// can't help. LOGIN_REQUIRED is deliberately excluded: on the direct-URL path it
 // signals the anti-bot gate, which the page-proxy fallback and auto-retry handle.
 const UNAVAILABLE_PATTERNS = [
   /not playable:\s*UNPLAYABLE/i,

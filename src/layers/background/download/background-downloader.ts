@@ -25,12 +25,12 @@ import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/co
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import { AUDIO_EXTRA_STREAM_PREFIX, DownloadType, ProgressType, StreamType } from "@/types";
 import type { DownloadRequest, Prettify, VideoMetadata } from "@/types";
-import { resolveAndroidUrls } from "#background/lib/youtube/android-player";
+import { resolveDirectUrls } from "#background/lib/youtube/direct-player";
 import { withPlayerSession } from "#background/lib/youtube/sabr/player-session";
 
 const log = createLogger(LogScope.Background);
 
-const ANDROID_VR_CHUNK_SIZE = 10 * 1024 * 1024;
+const DIRECT_CHUNK_SIZE = 10 * 1024 * 1024;
 const PROGRESS_THROTTLE_MS = 250;
 const HTTP_STATUS_OK = 200;
 const HTTP_STATUS_PARTIAL_CONTENT = 206;
@@ -80,7 +80,7 @@ function isFirefoxRuntime() {
 
 type ChunkFetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-type FetchAndroidVrChunkedParams = Prettify<{
+type FetchDirectChunkedParams = Prettify<{
   url: string;
   contentLength: number;
   bgFetch: ChunkFetchFn;
@@ -91,12 +91,12 @@ type FetchAndroidVrChunkedParams = Prettify<{
 }>;
 
 // Closed-range chunked GETs (yt-dlp's --http-chunk-size default of 10 MB)
-// against ANDROID_VR adaptive CDN URLs. The URLs are self-authenticated by
+// against the direct client's adaptive CDN URLs. The URLs are self-authenticated by
 // signature, so `credentials: "include"` is safe and consistent with the
 // rest of the InnerTube auth strategy.
-async function fetchAndroidVrChunked({
+async function fetchDirectChunked({
   url, contentLength, bgFetch, pageProxyFetch, onChunk, label, signal
-}: FetchAndroidVrChunkedParams) {
+}: FetchDirectChunkedParams) {
   let byteOffset = 0;
   let iChunk = 0;
   let isUsingBgDirect = true;
@@ -105,7 +105,7 @@ async function fetchAndroidVrChunked({
       return iChunk;
     }
 
-    const rangeEnd = Math.min(byteOffset + ANDROID_VR_CHUNK_SIZE - 1, contentLength - 1);
+    const rangeEnd = Math.min(byteOffset + DIRECT_CHUNK_SIZE - 1, contentLength - 1);
     const init: RequestInit = {
       credentials: "include",
       signal,
@@ -171,15 +171,13 @@ type RunFirefoxDirectDownloadParams = Prettify<{
 // 403s SABR requests originating from Firefox's TLS fingerprint on Windows
 // (regardless of cookies, PO token, or DNR header rewrites).
 //
-// The bypass mirrors yt-dlp's `android_vr` extractor: hit InnerTube with the
-// ANDROID_VR (Oculus Quest YouTube VR app) client, which returns direct CDN
-// URLs for every adaptive format with no SABR forcing and no per-request range
-// cap. Bytes are then pulled in 10 MB closed-range chunks and streamed to the
+// The bypass hits InnerTube with a mobile app client (see `direct-player.ts`),
+// which returns direct CDN URLs for every adaptive format with no SABR
+// forcing. Bytes are then pulled in 10 MB closed-range chunks and streamed to the
 // offscreen iframe for FFmpeg muxing on the shared Chrome+Firefox pipeline.
 async function runFirefoxDirectDownload({ request, tabId, enrichedMetadata }: RunFirefoxDirectDownloadParams) {
-  const { videoId, type, videoItag, audioItag, filenameOutput } = request;
+  const { videoId, type, videoItag, audioItag, audioTrackId, filenameOutput } = request;
   const additionalAudioFormats = request.additionalAudioFormats ?? [];
-  const extraAudioItags = additionalAudioFormats.map(format => format.itag);
 
   const abortController = new AbortController();
   activeFirefoxDownloads.set(videoId, abortController);
@@ -199,34 +197,36 @@ async function runFirefoxDirectDownload({ request, tabId, enrichedMetadata }: Ru
   const isVideoWanted = !isAudioOnly;
   const isAudioWanted = !isVideoOnly;
 
-  let resolved;
-  try {
-    resolved = await resolveAndroidUrls({
-      videoId,
-      videoItag: isVideoWanted ? videoItag : undefined,
-      audioItag: isAudioWanted ? audioItag : undefined,
-      extraAudioItags: isAudioWanted ? extraAudioItags : undefined
-    });
-  } catch (bgErr) {
+  const wantedFormats = {
+    videoId,
+    video: isVideoWanted ? { itag: videoItag } : undefined,
+    audio: isAudioWanted ? {
+      itag: audioItag,
+      audioTrackId
+    } : undefined,
+    extraAudio: isAudioWanted
+      ? additionalAudioFormats.map(format => ({
+        itag: format.itag,
+        audioTrackId: format.audioTrack?.id
+      }))
+      : undefined
+  };
+  const resolved = await resolveDirectUrls(wantedFormats).catch((bgError: unknown) => {
     if (!pageProxyFetch) {
-      throw bgErr;
+      throw bgError;
     }
 
-    resolved = await resolveAndroidUrls({
-      videoId,
-      videoItag: isVideoWanted ? videoItag : undefined,
-      audioItag: isAudioWanted ? audioItag : undefined,
-      extraAudioItags: isAudioWanted ? extraAudioItags : undefined,
+    return resolveDirectUrls({
+      ...wantedFormats,
       customFetch: pageProxyFetch
     });
+  });
+  if (isVideoWanted && !resolved.video.url) {
+    throw new Error(`Direct client did not return URL for video itag ${videoItag}`);
   }
 
-  if (isVideoWanted && !resolved.videoUrl) {
-    throw new Error(`ANDROID_VR did not return URL for video itag ${videoItag}`);
-  }
-
-  if (isAudioWanted && !resolved.audioUrl) {
-    throw new Error(`ANDROID_VR did not return URL for audio itag ${audioItag}`);
+  if (isAudioWanted && !resolved.audio.url) {
+    throw new Error(`Direct client did not return URL for audio itag ${audioItag}`);
   }
 
   interface StreamDescriptor {
@@ -236,25 +236,25 @@ async function runFirefoxDirectDownload({ request, tabId, enrichedMetadata }: Ru
     label: string;
   }
   const streams: StreamDescriptor[] = [];
-  if (isVideoWanted && resolved.videoUrl) {
+  if (isVideoWanted && resolved.video.url) {
     streams.push({
-      url: resolved.videoUrl,
-      contentLength: resolved.videoContentLength,
+      url: resolved.video.url,
+      contentLength: resolved.video.contentLength,
       streamType: StreamType.Video,
       label: "video"
     });
   }
 
-  if (isAudioWanted && resolved.audioUrl) {
+  if (isAudioWanted && resolved.audio.url) {
     streams.push({
-      url: resolved.audioUrl,
-      contentLength: resolved.audioContentLength,
+      url: resolved.audio.url,
+      contentLength: resolved.audio.contentLength,
       streamType: StreamType.Audio,
       label: "audio"
     });
   }
 
-  for (const [iExtra, extra] of resolved.extraAudioUrls.entries()) {
+  for (const [iExtra, extra] of resolved.extraAudio.entries()) {
     if (extra.url) {
       streams.push({
         url: extra.url,
@@ -304,7 +304,7 @@ async function runFirefoxDirectDownload({ request, tabId, enrichedMetadata }: Ru
   try {
     await Promise.all(
       streams.map(({ url, contentLength, streamType, label }) =>
-        fetchAndroidVrChunked({
+        fetchDirectChunked({
           url,
           contentLength,
           bgFetch,
@@ -510,7 +510,7 @@ export async function startBackgroundDownload({ request: originalRequest, tabId 
 
     await ensureProcessor();
 
-    // Firefox: bypass SABR entirely via the ANDROID_VR path (see `runFirefoxDirectDownload`).
+    // Firefox: bypass SABR entirely via the direct-URL path (see `runFirefoxDirectDownload`).
     if (isFirefoxRuntime()) {
       await runFirefoxDirectDownload({
         request,
