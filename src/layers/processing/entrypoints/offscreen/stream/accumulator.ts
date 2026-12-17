@@ -25,81 +25,115 @@ export type StreamAccumulator = Prettify<{
 
 export const STREAM_ACCUMULATORS = new Map<string, StreamAccumulator>();
 
-function applyChunkToAccumulator({ videoId, streamType, iChunk, totalChunks, chunk }: RawChunkData) {
-  const isAccumulatorMissing = !STREAM_ACCUMULATORS.has(videoId);
-  if (isAccumulatorMissing) {
-    STREAM_ACCUMULATORS.set(videoId, {
-      videoWriter: null,
-      totalVideoChunks: 0,
-      audioStreams: new Map()
-    });
+const FINAL_MARKER_INDEX = -1;
+
+function getOrCreateAccumulator(videoId: string) {
+  const existing = STREAM_ACCUMULATORS.get(videoId);
+  if (existing) {
+    return existing;
   }
 
-  const accumulator = STREAM_ACCUMULATORS.get(videoId);
-  if (!accumulator) {
-    return;
+  const accumulator: StreamAccumulator = {
+    videoWriter: null,
+    totalVideoChunks: 0,
+    audioStreams: new Map(),
+  };
+  STREAM_ACCUMULATORS.set(videoId, accumulator);
+  return accumulator;
+}
+
+type AudioStreamTarget = Prettify<{
+  accumulator: StreamAccumulator;
+  streamType: string;
+}>;
+function getOrCreateAudioStream({ accumulator, streamType }: AudioStreamTarget) {
+  const existing = accumulator.audioStreams.get(streamType);
+  if (existing) {
+    return existing;
   }
 
-  const isFinalMarker = iChunk === -1;
-  if (isFinalMarker) {
-    const isVideoStream = streamType === StreamType.Video;
-    if (isVideoStream) {
-      accumulator.totalVideoChunks = totalChunks;
-    } else {
-      const audioStream = accumulator.audioStreams.get(streamType);
-      if (audioStream) {
-        audioStream.totalChunks = totalChunks;
-      }
-    }
+  const audioStream: AudioStream = {
+    chunks: new Map(),
+    totalChunks: 0,
+  };
+  accumulator.audioStreams.set(streamType, audioStream);
+  return audioStream;
+}
 
-    return;
-  }
+type AccumulatorChunk = Prettify<
+  Omit<RawChunkData, "videoId"> & { accumulator: StreamAccumulator }
+>;
 
+function applyFinalMarker({ accumulator, streamType, totalChunks }: AccumulatorChunk) {
   if (streamType === StreamType.Video) {
-    if (!accumulator.videoWriter) {
-      accumulator.videoWriter = new OPFSVideoWriter(videoId);
-    }
-
-    accumulator.videoWriter.enqueueChunk(chunk);
-
-    const hasTotalChunks = totalChunks > 0;
-    if (hasTotalChunks) {
-      accumulator.totalVideoChunks = totalChunks;
-    }
-
+    accumulator.totalVideoChunks = totalChunks;
     return;
-  }
-
-  const isAudioStreamMissing = !accumulator.audioStreams.has(streamType);
-  if (isAudioStreamMissing) {
-    accumulator.audioStreams.set(streamType, {
-      chunks: new Map(),
-      totalChunks: 0
-    });
   }
 
   const audioStream = accumulator.audioStreams.get(streamType);
-  if (!audioStream) {
-    return;
-  }
-
-  audioStream.chunks.set(iChunk, chunk);
-
-  const hasTotalChunks = totalChunks > 0;
-  if (hasTotalChunks) {
+  if (audioStream) {
     audioStream.totalChunks = totalChunks;
   }
 }
 
+type VideoChunk = Prettify<AccumulatorChunk & { videoId: string }>;
+function applyVideoChunk({ accumulator, videoId, totalChunks, chunk }: VideoChunk) {
+  accumulator.videoWriter ??= new OPFSVideoWriter(videoId);
+  accumulator.videoWriter.enqueueChunk(chunk);
+
+  if (totalChunks > 0) {
+    accumulator.totalVideoChunks = totalChunks;
+  }
+}
+
+function applyAudioChunk({
+  accumulator,
+  streamType,
+  iChunk,
+  totalChunks,
+  chunk,
+}: AccumulatorChunk) {
+  const audioStream = getOrCreateAudioStream({
+    accumulator,
+    streamType,
+  });
+  audioStream.chunks.set(iChunk, chunk);
+
+  if (totalChunks > 0) {
+    audioStream.totalChunks = totalChunks;
+  }
+}
+
+function applyChunkToAccumulator({ videoId, ...chunkData }: RawChunkData) {
+  const accumulatorChunk = {
+    ...chunkData,
+    accumulator: getOrCreateAccumulator(videoId),
+  };
+  if (chunkData.iChunk === FINAL_MARKER_INDEX) {
+    applyFinalMarker(accumulatorChunk);
+    return;
+  }
+
+  if (chunkData.streamType === StreamType.Video) {
+    applyVideoChunk({
+      ...accumulatorChunk,
+      videoId,
+    });
+    return;
+  }
+
+  applyAudioChunk(accumulatorChunk);
+}
+
 export function handleProcessStreamChunk(data: ProcessStreamChunkData) {
   const { videoId, streamType, iChunk, totalChunks, chunkBase64 } = data;
-  const isFinalMarker = iChunk === -1;
+  const isFinalMarker = iChunk === FINAL_MARKER_INDEX;
   applyChunkToAccumulator({
     videoId,
     streamType,
     iChunk,
     totalChunks,
-    chunk: isFinalMarker ? new Uint8Array(0) : base64ToUint8Array(chunkBase64)
+    chunk: isFinalMarker ? new Uint8Array(0) : base64ToUint8Array(chunkBase64),
   });
 }
 
