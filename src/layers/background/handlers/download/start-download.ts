@@ -13,7 +13,7 @@ type WithSourceUrlParams<TData> = Prettify<{
   data: TData;
   sourceUrl: string | undefined;
 }>;
-function withSourceUrl<TData extends object>({ data, sourceUrl }: WithSourceUrlParams<TData>) {
+function withSourceUrl<TData extends { sourceUrl?: string }>({ data, sourceUrl }: WithSourceUrlParams<TData>) {
   return sourceUrl ? {
     ...data,
     sourceUrl

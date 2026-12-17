@@ -159,14 +159,14 @@ export async function downloadViaCdn({
       signal,
       onBytes: bytes => tracker.onVideoBytes(bytes),
       initialData: partialVideoData,
-      onChunk: isStreamingMode ? video.forward : undefined
+      onChunk: isStreamingMode ? chunk => video.forward(chunk) : undefined
     }) : Promise.resolve(null),
     isAudioPresent ? fetchStream({
       url: resolvedAudioUrl,
       signal,
       onBytes: bytes => tracker.onAudioBytes(bytes),
       initialData: partialAudioData,
-      onChunk: isStreamingMode ? audio.forward : undefined
+      onChunk: isStreamingMode ? chunk => audio.forward(chunk) : undefined
     }) : Promise.resolve(null),
     ...(request.resolvedExtraAudioUrls ?? []).map((url, i) => fetchStream({
       url,
