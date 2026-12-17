@@ -52,68 +52,74 @@ async function notifyOnIdleIfNeeded({ data, tabIds }: NotifyOnIdleIfNeededParams
   });
 }
 
-function notifyOnDownloadComplete({ downloadId, data }: DownloadIdDataParams) {
-  return new Promise<void>(resolve => {
-    async function handleChanged(delta: Browser.downloads.DownloadDelta) {
-      const isUnrelatedOrIncomplete = delta.id !== downloadId || !delta.state?.current;
-      if (isUnrelatedOrIncomplete) {
+// Resolves once the browser has saved the file (true) or given up on it (false), so whoever
+// reports a download as saved can check that it really landed on disk
+function awaitDownloadEnd(downloadId: number) {
+  return new Promise<boolean>(resolve => {
+    function handleChanged(delta: Browser.downloads.DownloadDelta) {
+      const state = delta.state?.current;
+      const isComplete = state === browser.downloads.State.COMPLETE;
+      const isEnded = isComplete || state === browser.downloads.State.INTERRUPTED;
+      const isOtherOrOngoing = delta.id !== downloadId || !isEnded;
+      if (isOtherOrOngoing) {
         return;
       }
 
-      const currentState = required(delta.state).current;
-      if (currentState === browser.downloads.State.COMPLETE) {
-        browser.downloads.onChanged.removeListener(handleChanged);
-
-        const tabIds = data.recentContext?.videoId
-          ? getTabIdsForVideo(data.recentContext.videoId)
-          : [];
-        const [downloadItem] = await browser.downloads.search({ id: downloadId });
-        const actualFilename = downloadItem?.filename
-          ? required(downloadItem.filename.split(/[/\\]/).pop())
-          : data.filename;
-
-        for (const tabId of tabIds) {
-          await sendMessageToTab({
- type: MessageType.WatchDownloadCompleted,
-             data: {
-            videoId: required(data.recentContext).videoId,
-            downloadId,
-            filename: actualFilename
-          },
-             tabId 
-}).catch(() => {});
-        }
-
-        const options = await optionsItem.getValue();
-        if (options.isRevealOnComplete) {
-          browser.downloads.show(downloadId);
-        }
-
-        if (options.isNotifyOnIdle) {
-          await notifyOnIdleIfNeeded({
-            data,
-            tabIds
-          });
-        }
-
-        try {
-          await sendMessage(MessageType.RecentDownloadsChanged);
-        } catch {
-          // Popup not open - ignore.
-        }
-
-        resolve();
-        return;
-      }
-
-      if (currentState === browser.downloads.State.INTERRUPTED) {
-        browser.downloads.onChanged.removeListener(handleChanged);
-        resolve();
-      }
+      browser.downloads.onChanged.removeListener(handleChanged);
+      resolve(isComplete);
     }
 
     browser.downloads.onChanged.addListener(handleChanged);
   });
+}
+
+async function getSavedFilename({ downloadId, fallback }: {
+  downloadId: number;
+  fallback: string;
+}) {
+  const [downloadItem] = await browser.downloads.search({ id: downloadId });
+  return downloadItem?.filename.split(/[/\\]/).pop() || fallback;
+}
+
+async function notifyOnDownloadComplete({ downloadId, data }: DownloadIdDataParams) {
+  const isSaved = await awaitDownloadEnd(downloadId);
+  if (!isSaved) {
+    return false;
+  }
+
+  const tabIds = data.recentContext?.videoId
+    ? getTabIdsForVideo(data.recentContext.videoId)
+    : [];
+  const filename = await getSavedFilename({
+    downloadId,
+    fallback: data.filename
+  });
+  for (const tabId of tabIds) {
+    await sendMessageToTab({
+      type: MessageType.WatchDownloadCompleted,
+      data: {
+        videoId: required(data.recentContext).videoId,
+        downloadId,
+        filename
+      },
+      tabId
+    }).catch(() => {});
+  }
+
+  const options = await optionsItem.getValue();
+  if (options.isRevealOnComplete) {
+    browser.downloads.show(downloadId);
+  }
+
+  if (options.isNotifyOnIdle) {
+    await notifyOnIdleIfNeeded({
+      data,
+      tabIds
+    });
+  }
+
+  await sendMessage(MessageType.RecentDownloadsChanged).catch(() => {});
+  return true;
 }
 
 type ScheduleRevokeBlobUrlParams = Prettify<{
@@ -121,103 +127,54 @@ type ScheduleRevokeBlobUrlParams = Prettify<{
   blobUrl: string;
 }>;
 function scheduleRevokeBlobUrl({ downloadId, blobUrl }: ScheduleRevokeBlobUrlParams) {
-  function handleChanged(delta: Browser.downloads.DownloadDelta) {
-    const isUnrelatedOrIncomplete = delta.id !== downloadId || !delta.state?.current;
-    if (isUnrelatedOrIncomplete) {
-      return;
-    }
-
-    const { current } = required(delta.state);
-    const isComplete = current === browser.downloads.State.COMPLETE;
-    const isInterrupted = current === browser.downloads.State.INTERRUPTED;
-    const isTerminal = isComplete || isInterrupted;
-    if (!isTerminal) {
-      return;
-    }
-
-    browser.downloads.onChanged.removeListener(handleChanged);
+  awaitDownloadEnd(downloadId).then(() => {
     sendToOffscreen({
       type: OffscreenMessageType.RevokeBlobUrl,
       data: {
         blobUrl
       }
     });
-  }
-
-  browser.downloads.onChanged.addListener(handleChanged);
+  }).catch(() => {});
 }
 
 export function trackDownloadCompleteOnce(downloadId: number) {
-  function handleChanged(delta: Browser.downloads.DownloadDelta) {
-    const isUnrelatedOrIncomplete = delta.id !== downloadId || !delta.state?.current;
-    if (isUnrelatedOrIncomplete) {
-      return;
+  awaitDownloadEnd(downloadId).then(async isSaved => {
+    if (isSaved) {
+      await trackDownloadComplete();
     }
-
-    const { current } = required(delta.state);
-    const isComplete = current === browser.downloads.State.COMPLETE;
-    const isTerminal = isComplete || current === browser.downloads.State.INTERRUPTED;
-    if (!isTerminal) {
-      return;
-    }
-
-    browser.downloads.onChanged.removeListener(handleChanged);
-
-    if (isComplete) {
-      trackDownloadComplete().catch(() => {});
-    }
-  }
-
-  browser.downloads.onChanged.addListener(handleChanged);
+  }).catch(() => {});
 }
 
-type NotifyWatchTabsParams = Prettify<{
+export type NotifyWatchTabsParams = Prettify<{
   downloadId: number;
   videoId: string;
   filename: string;
 }>;
 
-export function notifyWatchTabsOnComplete({ downloadId, videoId, filename }: NotifyWatchTabsParams) {
-  async function handleChanged(delta: Browser.downloads.DownloadDelta) {
-    const isUnrelated = delta.id !== downloadId || !delta.state?.current;
-    if (isUnrelated) {
-      return;
-    }
-
-    const { current } = required(delta.state);
-    const isComplete = current === browser.downloads.State.COMPLETE;
-    const isTerminal = isComplete || current === browser.downloads.State.INTERRUPTED;
-    if (!isTerminal) {
-      return;
-    }
-
-    browser.downloads.onChanged.removeListener(handleChanged);
-
-    if (!isComplete) {
-      return;
-    }
-
-    const tabIds = getTabIdsForVideo(videoId);
-    const [downloadItem] = await browser.downloads.search({ id: downloadId });
-    const actualFilename = downloadItem?.filename
-      ? required(downloadItem.filename.split(/[/\\]/).pop())
-      : filename;
-
-    for (const tabId of tabIds) {
-      await sendMessage(MessageType.WatchDownloadCompleted, {
-        videoId,
-        downloadId,
-        filename: actualFilename
-      }, tabId);
-    }
-
-    const options = await optionsItem.getValue();
-    if (options.isRevealOnComplete) {
-      browser.downloads.show(downloadId);
-    }
+export async function notifyWatchTabsOnComplete({ downloadId, videoId, filename }: NotifyWatchTabsParams) {
+  const isSaved = await awaitDownloadEnd(downloadId);
+  if (!isSaved) {
+    return false;
   }
 
-  browser.downloads.onChanged.addListener(handleChanged);
+  const savedFilename = await getSavedFilename({
+    downloadId,
+    fallback: filename
+  });
+  for (const tabId of getTabIdsForVideo(videoId)) {
+    await sendMessage(MessageType.WatchDownloadCompleted, {
+      videoId,
+      downloadId,
+      filename: savedFilename
+    }, tabId);
+  }
+
+  const options = await optionsItem.getValue();
+  if (options.isRevealOnComplete) {
+    browser.downloads.show(downloadId);
+  }
+
+  return true;
 }
 
 export function registerRecentDownloadHandlers() {
@@ -231,15 +188,16 @@ export function registerRecentDownloadHandlers() {
       blobUrl: data.blobUrl
     });
     trackDownloadCompleteOnce(downloadId);
-
-    if (data.recentContext) {
-      await notifyOnDownloadComplete({
+    const isSaved = data.recentContext
+      ? await notifyOnDownloadComplete({
         downloadId,
         data
-      });
-    }
-
-    return { downloadId };
+      })
+      : await awaitDownloadEnd(downloadId);
+    return {
+      downloadId,
+      isSaved
+    };
   });
 
   onMessage(MessageType.RevealDownloadFile, ({ data }) => {

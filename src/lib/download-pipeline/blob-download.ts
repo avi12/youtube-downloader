@@ -5,6 +5,7 @@ import { getCompatibleFilename, getFileExtension, getMimeType } from "@/lib/util
 import type { Prettify } from "@/types";
 
 const FALLBACK_MIME_TYPE = "application/octet-stream";
+const FILE_NOT_SAVED_ERROR = "The browser couldn't save the file";
 
 const blobUrlsPendingRevocation = new Map<string, (() => void) | null>();
 
@@ -71,6 +72,12 @@ async function persistAndTrigger({ blob, blobUrl, filename, mimeType, recentCont
      entryId,
      downloadId: response?.downloadId 
   });
+
+  // Throwing sends the file down the processing-failure path, so it shows as failed instead of saved
+  const isSaved = response?.isSaved ?? false;
+  if (!isSaved) {
+    throw new Error(FILE_NOT_SAVED_ERROR);
+  }
 }
 
 async function linkCacheEntryToDownload({ entryId, downloadId }: { entryId: string | null; downloadId: number | undefined }) {

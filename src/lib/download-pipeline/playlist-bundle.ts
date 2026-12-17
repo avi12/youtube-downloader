@@ -2,9 +2,12 @@ import { triggerDownload } from "./blob-download";
 import { required } from "@/lib/required";
 import { MessageType, sendMessage } from "@/lib/messaging/messaging";
 import { getCompatibleFilename } from "@/lib/utils/containers";
+import { createLogger, LogScope } from "@/lib/utils/logger";
 import type { Prettify, ProcessStreamData } from "@/types";
 import { zip } from "fflate";
 import type { AsyncZippable } from "fflate";
+
+const log = createLogger(LogScope.Ffmpeg);
 
 const DEFAULT_PLAYLIST_TITLE = "Playlist";
 const DEFAULT_PLAYLIST_TOTAL_COUNT = 1;
@@ -103,21 +106,23 @@ async function finalizeIfSettled({ playlistId, bundle }: {
   await sendMessage(MessageType.PipelineZipProgress, {
     playlistId,
     isDone: false,
+    isFailed: false,
     tabId: bundle.tabId
   });
 
-  try {
-    await downloadBundle({
-      playlistId,
-      bundle
-    });
-  } finally {
-    await sendMessage(MessageType.PipelineZipProgress, {
-      playlistId,
-      isDone: true,
-      tabId: bundle.tabId
-    });
-  }
+  const isFailed = await downloadBundle({
+    playlistId,
+    bundle
+  }).then(() => false, (error: unknown) => {
+    log.error("Saving the ZIP failed:", playlistId, error);
+    return true;
+  });
+  await sendMessage(MessageType.PipelineZipProgress, {
+    playlistId,
+    isDone: !isFailed,
+    isFailed,
+    tabId: bundle.tabId
+  });
 }
 
 export async function addToPlaylistBundle({ item, filename, data }: {

@@ -16,6 +16,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { checkedPlaylistVideos } from "#youtube/lib/ui/playlist-selection.svelte";
 
 const FULL_PROGRESS_PERCENT = 100;
+const ZIP_NOT_SAVED_MESSAGE = "Couldn't save the ZIP - check your downloads folder and try again";
 
 export const batchDownloadStatus = $state({
   isRunning: false,
@@ -83,9 +84,13 @@ export function createBatchDownloadState({
     const isWaitingForZip = currentZipBundleId;
     if (isWaitingForZip) {
       const zipEntry = statusProgressSignal.value[`${ZIP_PROGRESS_KEY_PREFIX}${currentZipBundleId}`];
-      const isZipDone = zipEntry?.isDone ?? false;
-      if (!isZipDone) {
+      const isZipSettled = zipEntry?.isDone || zipEntry?.isFailed;
+      if (!isZipSettled) {
         return;
+      }
+
+      if (zipEntry?.isFailed) {
+        error = ZIP_NOT_SAVED_MESSAGE;
       }
 
       currentZipBundleId = null;

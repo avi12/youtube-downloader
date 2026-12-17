@@ -252,12 +252,17 @@ export interface ProtocolMap {
   pipelineFFmpegFailed(data: { message: string }): void;
   pipelineStart(data: PipelineStartMessage): void;
   announceDownload(data: DownloadAnnouncement): void;
-  pipelineDownload(data: PipelineDownloadMessage): { downloadId: number } | null;
+  pipelineDownload(data: PipelineDownloadMessage): {
+    downloadId: number;
+    // False when the browser gave up writing the file (disk full, no permission, canceled)
+    isSaved: boolean;
+  } | null;
   recentDownloadsChanged(): void;
   transcodeRecentDownload(data: TranscodeRecentDownloadMessage): void;
   pipelineZipProgress(data: {
     playlistId: string;
     isDone: boolean;
+    isFailed: boolean;
     tabId: number;
   }): void;
   playlistBundleFailure(data: PlaylistBundleItem): void;

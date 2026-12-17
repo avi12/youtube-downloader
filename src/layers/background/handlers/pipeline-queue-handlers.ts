@@ -36,14 +36,15 @@ export function registerPipelineQueueHandlers() {
   });
 
   onMessage(MessageType.PipelineZipProgress, async ({ data }) => {
-    const { playlistId, isDone, tabId } = data;
+    const { playlistId, isDone, isFailed, tabId } = data;
     const zipKey = `${ZIP_PROGRESS_KEY_PREFIX}${playlistId}`;
     const progress = isDone ? 1 : 0;
     await updateStatusProgress({
       mutate(current) {
         current[zipKey] = {
-          isDownloading: !isDone,
+          isDownloading: !isDone && !isFailed,
           isDone,
+          isFailed,
           progress,
           progressType: ProgressType.Zip
         };

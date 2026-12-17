@@ -19,6 +19,7 @@ import { enqueueToPopupList, removeFromPopupList } from "@/layers/background/que
 import { signalVideoComplete, touchVideoActivity, VideoPhase } from "@/layers/background/queue/sequential-queue";
 import { cancelDownloads, getTabIdsForVideo, trackVideoForTab } from "@/layers/background/queue/tab-tracker";
 import { notifyWatchTabsOnComplete, trackDownloadCompleteOnce } from "@/layers/background/recent/recent-downloads";
+import type { NotifyWatchTabsParams } from "@/layers/background/recent/recent-downloads";
 import { addMuxCancelledVideoIds, markVideosCancelled } from "./pipeline-handlers";
 import { clearCancelledVideo, isVideoCancelled } from "./pipeline-state";
 import {
@@ -34,8 +35,27 @@ import { mutateStorageItem, statusProgressItem } from "@/lib/storage/storage";
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import { resolveQualityLabel } from "@/lib/youtube/audio-format-helpers";
 import { ProgressType } from "@/types";
+import type { Prettify, VideoTabParams } from "@/types";
 
 const log = createLogger(LogScope.Background);
+
+// These routes report the video done as soon as the browser takes the file, so the playlist moves on
+// while a long file still writes. If the browser then gives up writing it, the video flips to failed
+function followSavedFile({ downloadId, videoId, filename, tabId }: Prettify<NotifyWatchTabsParams & VideoTabParams>) {
+  trackDownloadCompleteOnce(downloadId);
+  notifyWatchTabsOnComplete({
+    downloadId,
+    videoId,
+    filename
+  }).then(async isSaved => {
+    if (!isSaved) {
+      await reportDownloadFailed({
+        videoId,
+        tabId
+      });
+    }
+  }).catch(() => {});
+}
 
 export function registerDownloadHandlers() {
   initIframeReadyListener();
@@ -134,11 +154,11 @@ export function registerDownloadHandlers() {
         filename
       });
       clearIframeAutoRetry(videoId);
-      trackDownloadCompleteOnce(downloadId);
-      notifyWatchTabsOnComplete({
+      followSavedFile({
         downloadId,
         videoId,
-        filename
+        filename,
+        tabId
       });
 
       await sendMessageToTab({
@@ -234,11 +254,11 @@ export function registerDownloadHandlers() {
     const downloadId = await tryDirectUrlDownload({ request });
     if (downloadId !== null) {
       clearIframeAutoRetry(videoId);
-      trackDownloadCompleteOnce(downloadId);
-      notifyWatchTabsOnComplete({
+      followSavedFile({
         downloadId,
         videoId,
-        filename: request.filenameOutput
+        filename: request.filenameOutput,
+        tabId
       });
 
       await sendMessageToTab({
