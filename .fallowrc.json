@@ -19,6 +19,7 @@
     "#youtube/**/*.svelte"
   ],
   "ignoreDependencies": [
+    "@ast-grep/cli",
     "@ffmpeg/core",
     "@ffmpeg/util",
     "@wxt-dev/module-svelte",

@@ -45,8 +45,6 @@
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.51.0",
-    "@puppeteer/browsers": "^3.2.4",
-    "@stylistic/stylelint-plugin": "^5.3.1",
     "@types/ws": "^8.18.2",
     "@wxt-dev/module-svelte": "^2.0.5",
     "eslint": "^10.12.0",
