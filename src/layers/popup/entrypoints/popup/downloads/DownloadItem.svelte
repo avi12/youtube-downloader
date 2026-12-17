@@ -176,6 +176,21 @@
   }
 </script>
 
+{#snippet thumbnail()}
+  {#if resolvedThumbnail && !isThumbnailBroken}
+    <img
+      class="dl-thumb"
+      alt=""
+      height="67"
+      onerror={() => (isThumbnailBroken = true)}
+      src={resolvedThumbnail}
+      width="120"
+    />
+  {:else}
+    <div class="dl-thumb dl-thumb-placeholder" aria-hidden="true"></div>
+  {/if}
+{/snippet}
+
 <article class="dl-card">
   <div class="dl-row">
     {#if canShowTabAction}
@@ -185,18 +200,7 @@
         onclick={focusSourceTab}
         type="button"
       >
-        {#if resolvedThumbnail && !isThumbnailBroken}
-          <img
-            class="dl-thumb"
-            alt=""
-            height="67"
-            onerror={() => (isThumbnailBroken = true)}
-            src={resolvedThumbnail}
-            width="120"
-          />
-        {:else}
-          <div class="dl-thumb dl-thumb-placeholder" aria-hidden="true"></div>
-        {/if}
+        {@render thumbnail()}
         <span class="dl-thumb-play" aria-hidden="true">
           {@html playArrowIcon}
         </span>
@@ -204,18 +208,7 @@
       </button>
     {:else}
       <div class="dl-thumb-wrap">
-        {#if resolvedThumbnail && !isThumbnailBroken}
-          <img
-            class="dl-thumb"
-            alt=""
-            height="67"
-            onerror={() => (isThumbnailBroken = true)}
-            src={resolvedThumbnail}
-            width="120"
-          />
-        {:else}
-          <div class="dl-thumb dl-thumb-placeholder" aria-hidden="true"></div>
-        {/if}
+        {@render thumbnail()}
         <ThumbnailDuration {lengthSeconds} />
       </div>
     {/if}
