@@ -10,7 +10,7 @@ import {
   type DownloadRequest,
   DownloadType,
   type Prettify,
-  type TranslationLanguage
+  type TranslationLanguage,
 } from "@/types";
 
 export const AUTO_DUB_TRACK_SUFFIX = ".10";
@@ -23,7 +23,9 @@ type BuildTranslatedCaptionTrackParams = Prettify<{
   languageName: TranslationLanguage["languageName"];
 }>;
 export function buildTranslatedCaptionTrack({
-  sourceTrack, languageCode, languageName
+  sourceTrack,
+  languageCode,
+  languageName,
 }: BuildTranslatedCaptionTrackParams) {
   return {
     baseUrl: sourceTrack.baseUrl,
@@ -32,21 +34,28 @@ export function buildTranslatedCaptionTrack({
     languageCode,
     isTranslatable: false,
     translationLanguageCode: languageCode,
-    sourceTrackVssId: sourceTrack.vssId
+    sourceTrackVssId: sourceTrack.vssId,
   };
 }
 
-function buildSelectedTranslatedTrack(
-  { vssId, captionTracks, translationLanguages }: { vssId: string; captionTracks: CaptionTrack[]; translationLanguages: TranslationLanguage[] }
-) {
+function buildSelectedTranslatedTrack({
+  vssId,
+  captionTracks,
+  translationLanguages,
+}: {
+  vssId: string;
+  captionTracks: CaptionTrack[];
+  translationLanguages: TranslationLanguage[];
+}) {
   const isTranslatedCaption = vssId.startsWith(TRANSLATED_CAPTION_VSSID_PREFIX);
   if (!isTranslatedCaption) {
     return null;
   }
 
   const languageCode = vssId.slice(TRANSLATED_CAPTION_VSSID_PREFIX.length);
-  const translationLanguage = translationLanguages.find(language => language.languageCode === languageCode);
-  const sourceTrack = captionTracks.find(track => track.isTranslatable);
+  const translationLanguage = translationLanguages.find((language) => language.languageCode === languageCode,
+  );
+  const sourceTrack = captionTracks.find((track) => track.isTranslatable);
   const isMissingTranslationData = !translationLanguage || !sourceTrack;
   if (isMissingTranslationData) {
     return null;
@@ -55,7 +64,7 @@ function buildSelectedTranslatedTrack(
   return buildTranslatedCaptionTrack({
     sourceTrack,
     languageCode,
-    languageName: translationLanguage.languageName
+    languageName: translationLanguage.languageName,
   });
 }
 
@@ -65,30 +74,41 @@ type ResolveOrderedCaptionTracksParams = Prettify<{
   downloadExtras: boolean;
 }>;
 function resolveOrderedCaptionTracks({
-  captionTracks, selectedCaptionVssId, downloadExtras
+  captionTracks,
+  selectedCaptionVssId,
+  downloadExtras,
 }: ResolveOrderedCaptionTracksParams) {
   const options = CONTENT_OPTIONS;
   const captionMode = resolveCaptionLanguageMode({
     captionMode: options.captionLanguageMode,
-    audioMode: options.audioTrackLanguageMode
+    audioMode: options.audioTrackLanguageMode,
   });
   const allCaptionTracks = orderCaptionsByPreference({
     captionTracks,
     languageMode: captionMode,
     locale: document.documentElement.lang,
     browserLanguage: navigator.language,
-    customLanguage: options.customLanguage
+    customLanguage: options.customLanguage,
   });
   const primaryCaptionTrack = selectedCaptionVssId
-    ? (allCaptionTracks.find(track => track.vssId === selectedCaptionVssId) ?? allCaptionTracks[0])
+    ? (allCaptionTracks.find((track) => track.vssId === selectedCaptionVssId) ??
+      allCaptionTracks[0])
     : allCaptionTracks[0];
   if (!downloadExtras) {
     return primaryCaptionTrack ? [primaryCaptionTrack] : [];
   }
 
-  const nativeTracks = allCaptionTracks.filter(track => !track.translationLanguageCode);
+  const nativeTracks = allCaptionTracks.filter((track) => !track.translationLanguageCode);
   const isSelectedTranslated = !!primaryCaptionTrack?.translationLanguageCode;
   return isSelectedTranslated ? [primaryCaptionTrack, ...nativeTracks] : nativeTracks;
+}
+
+type IsExcludedAutoDubParams = Prettify<{
+  trackId: string | undefined;
+  includeAutoDubbing: boolean;
+}>;
+function isExcludedAutoDub({ trackId, includeAutoDubbing }: IsExcludedAutoDubParams) {
+  return !includeAutoDubbing && !!trackId?.endsWith(AUTO_DUB_TRACK_SUFFIX);
 }
 
 type GetExtraAudioFormatsParams = Prettify<{
@@ -98,15 +118,20 @@ type GetExtraAudioFormatsParams = Prettify<{
   includeAutoDubbing: boolean;
 }>;
 function getExtraAudioFormats({
-  audioFormats, selectedTrackId, selectedFormat, includeAutoDubbing
+  audioFormats,
+  selectedTrackId,
+  selectedFormat,
+  includeAutoDubbing,
 }: GetExtraAudioFormatsParams) {
-  const isSelectedAutoDub = !includeAutoDubbing && selectedTrackId?.endsWith(AUTO_DUB_TRACK_SUFFIX);
-  if (isSelectedAutoDub) {
+  const isSelectedExcluded = isExcludedAutoDub({
+    trackId: selectedTrackId,
+    includeAutoDubbing,
+  });
+  if (isSelectedExcluded) {
     return [];
   }
 
-  const seenTrackIds = new Set(selectedTrackId ? [selectedTrackId] : []);
-  let isUntaggedExtraPresent = !selectedTrackId;
+  const seenTrackIds = new Set([selectedTrackId || undefined]);
   const result: AdaptiveFormatItem[] = [];
   for (const format of audioFormats) {
     const isAtTrackLimit = result.length >= MAX_ADDITIONAL_AUDIO_TRACKS;
@@ -114,29 +139,15 @@ function getExtraAudioFormats({
       break;
     }
 
-    const isSelectedFormat = format === selectedFormat;
-    if (isSelectedFormat) {
-      continue;
-    }
-
-    const trackId = format.audioTrack?.id;
-    if (!trackId) {
-      if (isUntaggedExtraPresent) {
-        continue;
-      }
-
-      isUntaggedExtraPresent = true;
-      result.push(format);
-      continue;
-    }
-
-    const isAutoDubTrack = !includeAutoDubbing && trackId.endsWith(AUTO_DUB_TRACK_SUFFIX);
-    if (isAutoDubTrack) {
-      continue;
-    }
-
-    const isTrackAlreadySeen = seenTrackIds.has(trackId);
-    if (isTrackAlreadySeen) {
+    const trackId = format.audioTrack?.id || undefined;
+    const isSkipped =
+      format === selectedFormat ||
+      isExcludedAutoDub({
+        trackId,
+        includeAutoDubbing,
+      }) ||
+      seenTrackIds.has(trackId);
+    if (isSkipped) {
       continue;
     }
 
@@ -157,29 +168,36 @@ type SelectFormatsParams = Prettify<{
   audioTrackId: string | undefined;
 }>;
 function selectFormats({
-  videoFormats, videoFormatVariants, audioFormats, type, videoItag, audioItag, audioTrackId
+  videoFormats,
+  videoFormatVariants,
+  audioFormats,
+  type,
+  videoItag,
+  audioItag,
+  audioTrackId,
 }: SelectFormatsParams) {
   const isVideoRequested = type !== DownloadType.Audio;
   const videoFormat = isVideoRequested
-    ? (videoFormatVariants.find(format => format.itag === videoItag) ?? required(videoFormats[0]))
+    ? (videoFormatVariants.find((format) => format.itag === videoItag) ?? required(videoFormats[0]))
     : null;
 
   const isAudioRequested = type !== DownloadType.Video;
   if (!isAudioRequested) {
     return {
       videoFormat,
-      audioFormat: null
+      audioFormat: null,
     };
   }
 
-  const byItag = audioFormats.filter(format => format.itag === audioItag);
-  const audioFormat = (audioTrackId ? byItag.find(format => format.audioTrack?.id === audioTrackId) : null)
-    ?? byItag[0]
-    ?? audioFormats[0]
-    ?? null;
+  const byItag = audioFormats.filter((format) => format.itag === audioItag);
+  const audioFormat =
+    (audioTrackId ? byItag.find((format) => format.audioTrack?.id === audioTrackId) : null) ??
+    byItag[0] ??
+    audioFormats[0] ??
+    null;
   return {
     videoFormat,
-    audioFormat
+    audioFormat,
   };
 }
 
@@ -191,24 +209,43 @@ type DownloadPlanVideoData = Prettify<{
   translationLanguages: TranslationLanguage[];
 }>;
 
-export type DownloadPlanParams = Prettify<Pick<DownloadRequest,
-  "type" | "videoItag" | "audioItag" | "audioTrackId" | "codecPreferences" | "selectedCaptionVssId" |
-  "downloadExtras" | "downloadExtraCaptions" | "includeAutoDubbing"
->>;
+export type DownloadPlanParams = Prettify<
+  Pick<
+    DownloadRequest,
+    | "type"
+    | "videoItag"
+    | "audioItag"
+    | "audioTrackId"
+    | "codecPreferences"
+    | "selectedCaptionVssId"
+    | "downloadExtras"
+    | "downloadExtraCaptions"
+    | "includeAutoDubbing"
+  >
+>;
 
-function sortPreferredAudioFirst({ audioFormats, targetExtension, codecPreferences }: {
+function sortPreferredAudioFirst({
+  audioFormats,
+  targetExtension,
+  codecPreferences,
+}: {
   audioFormats: AdaptiveFormatItem[];
   targetExtension: string;
   codecPreferences: CodecPreferences;
 }) {
-  const offeredMimeTypes = audioFormats.map(format => format.mimeType);
-  const preferredFormats = audioFormats.filter(format => isAudioCodecPreferredForContainer({
-    audioMimeType: format.mimeType,
-    targetExtension,
-    codecPreferences,
-    offeredMimeTypes
-  }));
-  return [...preferredFormats, ...audioFormats.filter(format => !preferredFormats.includes(format))];
+  const offeredMimeTypes = audioFormats.map((format) => format.mimeType);
+  const preferredFormats = audioFormats.filter((format) =>
+    isAudioCodecPreferredForContainer({
+      audioMimeType: format.mimeType,
+      targetExtension,
+      codecPreferences,
+      offeredMimeTypes,
+    }),
+  );
+  return [
+    ...preferredFormats,
+    ...audioFormats.filter((format) => !preferredFormats.includes(format)),
+  ];
 }
 
 type AlignPlanFormatsParams = Prettify<{
@@ -219,14 +256,18 @@ type AlignPlanFormatsParams = Prettify<{
   codecPreferences: CodecPreferences;
 }>;
 function alignPlanFormats({
-  videoData, videoFormat, audioFormat, targetExtension, codecPreferences
+  videoData,
+  videoFormat,
+  audioFormat,
+  targetExtension,
+  codecPreferences,
 }: AlignPlanFormatsParams) {
   const isAudioOnlyOrUnknownContainer = !videoFormat || !targetExtension;
   if (isAudioOnlyOrUnknownContainer) {
     return {
       videoFormat,
       audioFormat,
-      audioFormats: videoData.audioFormats
+      audioFormats: videoData.audioFormats,
     };
   }
 
@@ -236,13 +277,13 @@ function alignPlanFormats({
       videoFormat,
       audioFormat,
       targetExtension,
-      codecPreferences
+      codecPreferences,
     }),
     audioFormats: sortPreferredAudioFirst({
       audioFormats: videoData.audioFormats,
       targetExtension,
-      codecPreferences
-    })
+      codecPreferences,
+    }),
   };
 }
 
@@ -251,21 +292,27 @@ type ResolveDownloadPlanParams = Prettify<{
   params: DownloadPlanParams;
   targetExtension?: string;
 }>;
-export function resolveDownloadPlan({ videoData, params, targetExtension }: ResolveDownloadPlanParams) {
+export function resolveDownloadPlan({
+  videoData,
+  params,
+  targetExtension,
+}: ResolveDownloadPlanParams) {
   const downloadExtras = params.downloadExtras ?? true;
   const downloadExtraCaptions = params.downloadExtraCaptions ?? true;
   const includeAutoDubbing = params.includeAutoDubbing ?? true;
   const translatedTrack = params.selectedCaptionVssId
     ? buildSelectedTranslatedTrack({
-       vssId: params.selectedCaptionVssId,
-       captionTracks: videoData.captionTracks,
-       translationLanguages: videoData.translationLanguages 
-    })
+        vssId: params.selectedCaptionVssId,
+        captionTracks: videoData.captionTracks,
+        translationLanguages: videoData.translationLanguages,
+      })
     : null;
   const captionTracks = resolveOrderedCaptionTracks({
-    captionTracks: translatedTrack ? [...videoData.captionTracks, translatedTrack] : videoData.captionTracks,
+    captionTracks: translatedTrack
+      ? [...videoData.captionTracks, translatedTrack]
+      : videoData.captionTracks,
     selectedCaptionVssId: params.selectedCaptionVssId,
-    downloadExtras: downloadExtraCaptions
+    downloadExtras: downloadExtraCaptions,
   });
   const selected = selectFormats({
     videoFormats: videoData.videoFormats,
@@ -274,26 +321,27 @@ export function resolveDownloadPlan({ videoData, params, targetExtension }: Reso
     type: params.type,
     videoItag: params.videoItag,
     audioItag: params.audioItag,
-    audioTrackId: params.audioTrackId
+    audioTrackId: params.audioTrackId,
   });
   const { videoFormat, audioFormat, audioFormats } = alignPlanFormats({
     videoData,
     ...selected,
     targetExtension,
-    codecPreferences: params.codecPreferences ?? CONTENT_OPTIONS
+    codecPreferences: params.codecPreferences ?? CONTENT_OPTIONS,
   });
-  const extraAudioFormats = downloadExtras && audioFormat
-    ? getExtraAudioFormats({
-      audioFormats,
-      selectedTrackId: audioFormat.audioTrack?.id,
-      selectedFormat: audioFormat,
-      includeAutoDubbing
-    })
-    : [];
+  const extraAudioFormats =
+    downloadExtras && audioFormat
+      ? getExtraAudioFormats({
+          audioFormats,
+          selectedTrackId: audioFormat.audioTrack?.id,
+          selectedFormat: audioFormat,
+          includeAutoDubbing,
+        })
+      : [];
   return {
     videoFormat,
     audioFormat,
     extraAudioFormats,
-    captionTracks
+    captionTracks,
   };
 }
