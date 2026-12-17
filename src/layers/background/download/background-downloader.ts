@@ -21,7 +21,7 @@ import { OffscreenMessageType, sendToOffscreen } from "@/lib/messaging/offscreen
 import { createLogger, LogScope } from "@/lib/utils/logger";
 import { DownloadType } from "@/types";
 import type { DownloadRequest, Prettify, VideoMetadata, VideoTabParams } from "@/types";
-import { withPlayerSession } from "#background/lib/youtube/sabr/player-session";
+import { hasPlayerSession, withPlayerSession } from "#background/lib/youtube/sabr/player-session";
 
 const log = createLogger(LogScope.Background);
 
@@ -84,10 +84,16 @@ export async function handleUnavailableVideo({ videoId, tabId }: VideoTabParams)
 
 registerOnlineRetryListener(startBackgroundDownload);
 
-function isOffscreenSabrAudio(request: DownloadRequest) {
+// SABR serves a self-minted token a short grace window at most (none on Firefox), so audio is fetched
+// straight from the offscreen document only with a playing player's session; otherwise the worker
+// frame's hidden player provides one
+function isOffscreenSabrAudio({ request, tabId }: StartBackgroundDownloadParams) {
   const isAudioOnly = request.type === DownloadType.Audio;
   const isSabrConfigPresent = !!(request.sabrConfig && request.audioFormat);
-  return isAudioOnly && isSabrConfigPresent;
+  return isAudioOnly && isSabrConfigPresent && hasPlayerSession({
+    tabId,
+    videoId: request.videoId
+  });
 }
 
 // A cancelled video ends quietly: its state is cleared and nothing is reported
@@ -145,7 +151,7 @@ function sendOffscreenSabrAudio({ request, tabId, enrichedMetadata }: RouteParam
 async function routeDownload(params: RouteParams) {
   const { request, tabId, enrichedMetadata } = params;
   const { videoId } = request;
-  if (isOffscreenSabrAudio(request)) {
+  if (isOffscreenSabrAudio(params)) {
     sendOffscreenSabrAudio(params);
     await clearInterruptedDownload(videoId);
     return;

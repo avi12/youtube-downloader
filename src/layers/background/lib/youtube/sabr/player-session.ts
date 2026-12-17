@@ -144,6 +144,10 @@ function getPlayerSession({ tabId, videoId }: GetPlayerSessionParams) {
     ?? null;
 }
 
+export function hasPlayerSession(params: GetPlayerSessionParams) {
+  return getPlayerSession(params) !== null;
+}
+
 export function clearPlayerSession(tabId: number) {
   sessionsByTab.delete(tabId);
 }
