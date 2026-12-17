@@ -42,6 +42,12 @@
     elTrigger?.focus();
   }
 
+  function selectItem(value: string) {
+    onSelect(value);
+    isOpen = false;
+    focusTrigger();
+  }
+
   function focusFirstItem() {
     const elFirstItem = elList?.querySelector("[role=\"option\"]");
     if (isHtmlElement(elFirstItem)) {
@@ -218,17 +224,11 @@
           class="dropdown-item"
           class:dropdown-item--selected={currentValue === item.value}
           aria-selected={currentValue === item.value}
-          onclick={() => {
-            onSelect(item.value);
-            isOpen = false;
-            focusTrigger();
-          }}
+          onclick={() => selectItem(item.value)}
           onkeydown={e => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              onSelect(item.value);
-              isOpen = false;
-              focusTrigger();
+              selectItem(item.value);
             }
           }}
           role="option"
