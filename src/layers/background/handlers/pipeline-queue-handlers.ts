@@ -1,5 +1,5 @@
 import { removeFromPopupList } from "@/layers/background/queue/popup-list";
-import { signalVideoComplete } from "@/layers/background/queue/sequential-queue";
+import { signalVideoComplete, signalVideoFailed } from "@/layers/background/queue/sequential-queue";
 import { signalFFmpegFailed, signalFFmpegReady } from "./processor";
 import { MessageType, onMessage } from "@/lib/messaging/messaging";
 import { isFFmpegReadyItem, mutateStorageItem, statusProgressItem, ZIP_PROGRESS_KEY_PREFIX } from "@/lib/storage/storage";
@@ -9,12 +9,16 @@ import { ProgressType } from "@/types";
 export function registerPipelineQueueHandlers() {
   onMessage(MessageType.PipelineQueueRemove, async ({ data }) => {
     const { videoId } = data;
+    let isFailed = false;
     await Promise.all([
       mutateStorageItem({
         item: statusProgressItem,
         mutator(current) {
-          const isCompletedEntry = current[videoId]?.isDone;
-          if (isCompletedEntry) {
+          const entry = current[videoId];
+          isFailed = entry?.isFailed ?? false;
+          // A saved or failed video keeps its entry, so the panel shows how it ended
+          const isEnded = entry?.isDone || isFailed;
+          if (isEnded) {
             return;
           }
 
@@ -23,6 +27,12 @@ export function registerPipelineQueueHandlers() {
       }),
       removeFromPopupList(videoId)
     ]);
+
+    if (isFailed) {
+      signalVideoFailed(videoId);
+      return;
+    }
+
     signalVideoComplete(videoId);
   });
 
