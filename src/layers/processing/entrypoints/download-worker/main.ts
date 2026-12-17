@@ -1,47 +1,57 @@
-import { FrameCommandKind, isFrameCommand, WorkerMessageKind } from "@/layers/processing/worker-frame-messages";
-import { DEFAULT_AUDIO_MIME_TYPE, DEFAULT_VIDEO_MIME_TYPE } from "@/lib/utils/containers";
+import { copyToArrayBuffer, createStreamingCallbacks, postToParent } from "./parent-messages";
+import { buildStreamEnd } from "./stream-end";
+import {
+  FrameCommandKind,
+  isFrameCommand,
+  WorkerMessageKind,
+} from "@/layers/processing/worker-frame-messages";
 import { createLogger, LogScope } from "@/lib/utils/logger";
-import { resolveQualityLabel } from "@/lib/youtube/audio-format-helpers";
-import { DownloadType, StreamType } from "@/types";
+import { DownloadType } from "@/types";
 import type { DownloadRequest, Prettify, VideoMetadata } from "@/types";
+import type { DownloadResult } from "#background/download/background-downloader";
 import { downloadViaCdn } from "#background/download/cdn-downloader";
 import { downloadViaSabr } from "#background/download/sabr-downloader";
 import { createSabrStallTimer } from "#background/download/sabr-stall-timer";
-import { buildSubtitleTracks } from "#background/download/subtitle-track-builder";
 
 const log = createLogger(LogScope.Worker);
 
 const abortController = new AbortController();
 const { signal } = abortController;
 
-addEventListener("message", event => {
-  const isExternalOrigin = event.origin !== location.origin;
-  if (isExternalOrigin) {
-    return;
-  }
+addEventListener(
+  "message",
+  (event) => {
+    const isExternalOrigin = event.origin !== location.origin;
+    if (isExternalOrigin) {
+      return;
+    }
 
-  const command: unknown = event.data;
-  if (!isFrameCommand(command)) {
-    return;
-  }
+    const command: unknown = event.data;
+    if (!isFrameCommand(command)) {
+      return;
+    }
 
-  if (command.type === FrameCommandKind.Cancel) {
-    abortController.abort();
-    return;
-  }
+    if (command.type === FrameCommandKind.Cancel) {
+      abortController.abort();
+      return;
+    }
 
-  runDownload(command).catch(() => {});
-}, { once: false });
+    runDownload(command).catch(() => {});
+  },
+  { once: false },
+);
 
-type TrySabrWithStallTimerParams = Prettify<{
+type DownloadContext = Prettify<{
   request: DownloadRequest;
   tabId: number;
 }>;
-async function trySabrWithStallTimer({ request, tabId }: TrySabrWithStallTimerParams) {
-  const stallTimer = createSabrStallTimer(signal);
 
-  const isAudioOnly = request.type === DownloadType.Audio;
-  const isStreaming = !isAudioOnly;
+type SabrResult = Awaited<ReturnType<typeof downloadViaSabr>>;
+type CdnResult = Awaited<ReturnType<typeof downloadViaCdn>>;
+
+async function trySabrWithStallTimer({ request, tabId }: DownloadContext) {
+  const stallTimer = createSabrStallTimer(signal);
+  const isStreaming = request.type !== DownloadType.Audio;
 
   try {
     return await downloadViaSabr({
@@ -49,26 +59,11 @@ async function trySabrWithStallTimer({ request, tabId }: TrySabrWithStallTimerPa
       signal: stallTimer.signal,
       tabId,
       onProgress: stallTimer.onProgress,
-      ...(isStreaming && {
-        onVideoChunk: sendChunkToParent({
+      ...(isStreaming &&
+        createStreamingCallbacks({
           videoId: request.videoId,
-          streamType: StreamType.Video,
-          tabId
-        }),
-        onAudioChunk: sendChunkToParent({
-          videoId: request.videoId,
-          streamType: StreamType.Audio,
-          tabId
-        }),
-        onVideoStreamEnd: sendStreamEndToParent({
-          videoId: request.videoId,
-          streamType: StreamType.Video
-        }),
-        onAudioStreamEnd: sendStreamEndToParent({
-          videoId: request.videoId,
-          streamType: StreamType.Audio
-        })
-      })
+          tabId,
+        })),
     });
   } catch (error) {
     if (signal.aborted) {
@@ -82,107 +77,105 @@ async function trySabrWithStallTimer({ request, tabId }: TrySabrWithStallTimerPa
   }
 }
 
-type SendChunkToParentParams = Prettify<{
-  videoId: string;
-  streamType: string;
-  tabId: number;
-}>;
-function sendChunkToParent({ videoId, streamType, tabId }: SendChunkToParentParams) {
-  return (chunk: Uint8Array, iChunk: number) => {
-    const buffer = new ArrayBuffer(chunk.byteLength);
-    new Uint8Array(buffer).set(chunk);
-    parent.postMessage(
-      {
-        type: WorkerMessageKind.Chunk,
-        videoId,
-        streamType,
-        iChunk,
-        tabId,
-        buffer
-      },
-      location.origin,
-      [buffer]
-    );
-  };
+function isSabrIncomplete(sabrResult: SabrResult | null) {
+  const isAudioDataMissing = !sabrResult?.audioData?.byteLength && !sabrResult?.streamedToOffscreen;
+  return isAudioDataMissing || sabrResult?.isPartialVideo || sabrResult?.isPartialAudio;
 }
 
-type SendStreamEndToParentParams = Prettify<{
-  videoId: string;
-  streamType: string;
-}>;
-function sendStreamEndToParent({ videoId, streamType }: SendStreamEndToParentParams) {
-  return (totalChunks: number) => {
-    parent.postMessage(
-      {
-        type: WorkerMessageKind.StreamEnd,
-        videoId,
-        streamType,
-        totalChunks
-      },
-      location.origin
-    );
-  };
-}
-
-type BuildStreamEndParams = Prettify<{
-  request: DownloadRequest;
-  tabId: number;
-  enrichedMetadata: VideoMetadata | null;
-  additionalAudioTrackLabels: string[];
-  additionalAudioLanguageCodes: string[];
-}>;
-function buildStreamEnd({
-  request, tabId, enrichedMetadata, additionalAudioTrackLabels, additionalAudioLanguageCodes
-}: BuildStreamEndParams) {
-  const {
-    videoId, type, filenameOutput, videoFormat, audioFormat,
-    primaryAudioLabel, primaryAudioLanguageCode,
-    captionTracks, captionVttData,
-    playlistId, playlistTitle, playlistTotalCount, sourceUrl
-  } = request;
-  const videoMimeType = videoFormat?.mimeType ?? DEFAULT_VIDEO_MIME_TYPE;
-  const audioMimeType = audioFormat?.mimeType ?? DEFAULT_AUDIO_MIME_TYPE;
-  const subtitleTracks = buildSubtitleTracks({
-    captionTracks,
-    captionVttData: captionVttData ?? []
-  });
-
-  return {
-    type,
-    videoId,
-    filenameOutput,
-    videoMimeType,
-    audioMimeType,
-    audioTrackLabels: [primaryAudioLabel ?? "", ...additionalAudioTrackLabels],
-    audioTrackLanguages: [primaryAudioLanguageCode ?? "", ...additionalAudioLanguageCodes],
-    defaultAudioTrackIndex: 0,
-    subtitleTracks,
-    tabId,
-    playlistId,
-    playlistTitle,
-    playlistTotalCount,
-    metadata: enrichedMetadata,
-    quality: resolveQualityLabel({
-      type,
-      videoFormat,
-      audioFormat
-    }),
-    sourceUrl
-  };
-}
-
-type RunDownloadParams = Prettify<{
-  request: DownloadRequest;
-  tabId: number;
-  enrichedMetadata: VideoMetadata | null;
-}>;
-async function runDownload({ request, tabId, enrichedMetadata }: RunDownloadParams) {
+type TryCdnFallbackParams = Prettify<DownloadContext & { sabrResult: SabrResult | null }>;
+async function tryCdnFallback({ request, tabId, sabrResult }: TryCdnFallbackParams) {
   const { videoId, type, resolvedVideoUrl, resolvedAudioUrl } = request;
+  const isCdnUrlsPresent = !!(resolvedVideoUrl || resolvedAudioUrl);
+  const shouldUseCdn = isSabrIncomplete(sabrResult) && isCdnUrlsPresent;
+  if (!shouldUseCdn) {
+    return null;
+  }
+
+  const partialAudioData = sabrResult?.isPartialAudio
+    ? (sabrResult.audioData ?? undefined)
+    : undefined;
+  const isStreaming = type !== DownloadType.Audio && !partialAudioData;
+
+  return downloadViaCdn({
+    request,
+    signal,
+    videoId,
+    tabId,
+    partialAudioData,
+    ...(isStreaming &&
+      createStreamingCallbacks({
+        videoId,
+        tabId,
+      })),
+  }).catch((error) => {
+    if (signal.aborted) {
+      throw error;
+    }
+
+    log.warn("CDN failed:", error);
+    return null;
+  });
+}
+
+function postMissingData({ request, tabId }: DownloadContext) {
+  const isDirectUrlEligible = request.type === DownloadType.Audio && !!request.resolvedAudioUrl;
+  postToParent({
+    message: {
+      type: isDirectUrlEligible
+        ? WorkerMessageKind.NeedsDirectUrl
+        : WorkerMessageKind.NeedsFallback,
+      videoId: request.videoId,
+      tabId,
+      request,
+    },
+  });
+}
+
+function toArrayBuffer(data: Uint8Array | null | undefined) {
+  return data?.byteLength ? copyToArrayBuffer(data) : null;
+}
+
+type PostCompleteParams = Prettify<
+  DownloadContext & {
+    enrichedMetadata: VideoMetadata | null;
+    result: NonNullable<SabrResult | CdnResult>;
+  }
+>;
+function postComplete({ request, tabId, enrichedMetadata, result }: PostCompleteParams) {
+  const additionalAudioTracks: DownloadResult["additionalAudioTracks"] =
+    result.additionalAudioTracks ?? [];
+  const isStreamed = result.streamedToOffscreen === true;
+  const videoBuffer = isStreamed ? null : toArrayBuffer(result.videoData);
+  const audioBuffers = [
+    isStreamed ? null : toArrayBuffer(result.audioData),
+    ...additionalAudioTracks.map((track) => toArrayBuffer(track.data)),
+  ];
+  const transferList = [videoBuffer, ...audioBuffers].filter((buffer) => buffer !== null);
+  postToParent({
+    message: {
+      type: WorkerMessageKind.Complete,
+      videoId: request.videoId,
+      streamEnd: buildStreamEnd({
+        request,
+        tabId,
+        enrichedMetadata,
+        additionalAudioTracks,
+      }),
+      videoBuffer,
+      audioBuffers,
+    },
+    transferList,
+  });
+}
+
+type RunDownloadParams = Prettify<DownloadContext & { enrichedMetadata: VideoMetadata | null }>;
+async function runDownload({ request, tabId, enrichedMetadata }: RunDownloadParams) {
+  const { videoId } = request;
 
   try {
     const sabrResult = await trySabrWithStallTimer({
       request,
-      tabId
+      tabId,
     });
     if (signal.aborted) {
       return;
@@ -191,148 +184,56 @@ async function runDownload({ request, tabId, enrichedMetadata }: RunDownloadPara
     const isSabrPartial = !!(sabrResult?.isPartialVideo || sabrResult?.isPartialAudio);
     const isSabrStreamPartial = !!sabrResult?.streamedToOffscreen && isSabrPartial;
     if (isSabrStreamPartial) {
-      parent.postMessage({
-        type: WorkerMessageKind.DiscardStreams,
-        videoId
-      }, location.origin);
-    }
-
-    const isAudioDataMissing = !(sabrResult?.audioData?.byteLength) && !sabrResult?.streamedToOffscreen;
-    const needsCdn = isAudioDataMissing || sabrResult?.isPartialVideo || sabrResult?.isPartialAudio;
-    const isCdnUrlsPresent = !!(resolvedVideoUrl || resolvedAudioUrl);
-    const isAudioOnly = type === DownloadType.Audio;
-
-    let cdnResult = null;
-    const shouldUseCdn = needsCdn && isCdnUrlsPresent;
-    if (shouldUseCdn) {
-      const partialAudioData = sabrResult?.isPartialAudio ? (sabrResult.audioData ?? undefined) : undefined;
-      const isStreaming = !isAudioOnly && !partialAudioData;
-
-      cdnResult = await downloadViaCdn({
-        request,
-        signal,
-        videoId,
-        tabId,
-        partialAudioData,
-        ...(isStreaming && {
-          onVideoChunk: sendChunkToParent({
-            videoId,
-            streamType: StreamType.Video,
-            tabId
-          }),
-          onAudioChunk: sendChunkToParent({
-            videoId,
-            streamType: StreamType.Audio,
-            tabId
-          }),
-          onVideoStreamEnd: sendStreamEndToParent({
-            videoId,
-            streamType: StreamType.Video
-          }),
-          onAudioStreamEnd: sendStreamEndToParent({
-            videoId,
-            streamType: StreamType.Audio
-          })
-        })
-      }).catch(error => {
-        if (signal.aborted) {
-          throw error;
-        }
-
-        log.warn("CDN failed:", error);
-        return null;
+      postToParent({
+        message: {
+          type: WorkerMessageKind.DiscardStreams,
+          videoId,
+        },
       });
     }
 
+    const cdnResult = await tryCdnFallback({
+      request,
+      tabId,
+      sabrResult,
+    });
     if (signal.aborted) {
       return;
     }
 
     const result = cdnResult ?? sabrResult;
-    const hasNoVideoData = !(result?.videoData?.byteLength);
-    const hasNoAudioData = !(result?.audioData?.byteLength);
-    const isNotStreamed = !result?.streamedToOffscreen;
     const isPartialUnrecovered = !cdnResult && isSabrStreamPartial;
-    const isDataMissing = !result || isPartialUnrecovered || (hasNoVideoData && hasNoAudioData && isNotStreamed);
-    if (isDataMissing) {
-      const isDirectUrlEligible = isAudioOnly && !!resolvedAudioUrl;
-      if (isDirectUrlEligible) {
-        parent.postMessage(
-          {
-            type: WorkerMessageKind.NeedsDirectUrl,
-            videoId,
-            tabId,
-            request
-          },
-          location.origin
-        );
-        return;
-      }
-
-      parent.postMessage(
-        {
-          type: WorkerMessageKind.NeedsFallback,
-          videoId,
-          tabId,
-          request
-        },
-        location.origin
-      );
+    const isEmpty =
+      !result?.videoData?.byteLength &&
+      !result?.audioData?.byteLength &&
+      !result?.streamedToOffscreen;
+    if (!result || isPartialUnrecovered || isEmpty) {
+      postMissingData({
+        request,
+        tabId,
+      });
       return;
     }
 
-    const additionalAudioTracks = result.additionalAudioTracks ?? [];
-    const streamEnd = buildStreamEnd({
+    postComplete({
       request,
       tabId,
       enrichedMetadata,
-      additionalAudioTrackLabels: additionalAudioTracks.map(track => track.label),
-      additionalAudioLanguageCodes: additionalAudioTracks.map(track => track.languageCode)
+      result,
     });
-
-    const isStreamed = result.streamedToOffscreen === true;
-
-    function toArrayBuffer(data: Uint8Array | null | undefined) {
-      if (!data?.byteLength) {
-        return null;
-      }
-
-      const buffer = new ArrayBuffer(data.byteLength);
-      new Uint8Array(buffer).set(data);
-      return buffer;
-    }
-
-    const videoBuffer = isStreamed ? null : toArrayBuffer(result.videoData);
-    const audioBuffers = [
-      isStreamed ? null : toArrayBuffer(result.audioData),
-      ...additionalAudioTracks.map(track => toArrayBuffer(track.data))
-    ];
-    const transferList = [videoBuffer, ...audioBuffers].filter(buffer => buffer !== null);
-    parent.postMessage(
-      {
-        type: WorkerMessageKind.Complete,
-        videoId,
-        streamEnd,
-        videoBuffer,
-        audioBuffers
-      },
-      location.origin,
-      transferList
-    );
   } catch (error) {
     if (signal.aborted) {
       return;
     }
 
     log.error("Download failed:", error);
-    parent.postMessage(
-      {
+    postToParent({
+      message: {
         type: WorkerMessageKind.Error,
         videoId,
         tabId,
-        error: String(error)
+        error: String(error),
       },
-      location.origin
-    );
+    });
   }
 }
