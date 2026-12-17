@@ -29,71 +29,75 @@ function findSignatureFunctionName(playerSource: string) {
   return null;
 }
 
+function classifyHelperMethod(methodBody: string) {
+  if (methodBody.includes(TransformOpType.Reverse)) {
+    return TransformOpType.Reverse;
+  }
+
+  if (methodBody.includes(TransformOpType.Splice)) {
+    return TransformOpType.Splice;
+  }
+
+  return TransformOpType.Swap;
+}
+
+function parseHelperMethodTypes(helperBody: string) {
+  const methodPattern = /([a-zA-Z0-9$]+)\s*:\s*function\s*\([^)]*\)\s*\{([^}]+)}/g;
+  const methodTypes = new Map<string, ReturnType<typeof classifyHelperMethod>>();
+  for (const [, methodName, methodBody] of helperBody.matchAll(methodPattern)) {
+    methodTypes.set(required(methodName), classifyHelperMethod(required(methodBody)));
+  }
+  return methodTypes;
+}
+
 type ExtractTransformOperationsParams = Prettify<{
   playerSource: string;
   functionName: string;
 }>;
-function extractTransformOperations({ playerSource, functionName }: ExtractTransformOperationsParams) {
+function extractTransformOperations({
+  playerSource,
+  functionName
+}: ExtractTransformOperationsParams) {
   const escapedName = escapeRegExp(functionName);
-  const functionPattern = new RegExp(`(?:var\\s+${escapedName}|${escapedName}\\s*=\\s*function)\\s*=?\\s*function\\s*\\(([a-zA-Z])\\)\\s*\\{([^}]+)\\}`);
+  const functionPattern = new RegExp(
+    `(?:var\\s+${escapedName}|${escapedName}\\s*=\\s*function)\\s*=?\\s*function\\s*\\(([a-zA-Z])\\)\\s*\\{([^}]+)\\}`
+  );
   const [, , functionBody] = playerSource.match(functionPattern) ?? [];
-  const isFunctionBodyMissing = !functionBody;
-  if (isFunctionBodyMissing) {
+  if (!functionBody) {
     return null;
   }
 
   const [, helperName] = functionBody.match(/([a-zA-Z0-9$]+)\.[a-zA-Z0-9$]+\(/) ?? [];
-  const isHelperNameMissing = !helperName;
-  if (isHelperNameMissing) {
+  if (!helperName) {
     return null;
   }
 
   const escapedHelper = escapeRegExp(helperName);
   const helperPattern = new RegExp(`var\\s+${escapedHelper}\\s*=\\s*\\{([\\s\\S]*?)\\};`);
   const [, helperBody] = playerSource.match(helperPattern) ?? [];
-  const isHelperBodyMissing = !helperBody;
-  if (isHelperBodyMissing) {
+  if (!helperBody) {
     return null;
   }
 
-  const methodTypes = new Map<string, (typeof TransformOpType)[keyof typeof TransformOpType]>();
-  const methodPattern = /([a-zA-Z0-9$]+)\s*:\s*function\s*\([^)]*\)\s*\{([^}]+)}/g;
-
-  for (const [, methodName, methodBody] of helperBody.matchAll(methodPattern)) {
-    const isReverse = required(methodBody).includes("reverse");
-    const isSplice = required(methodBody).includes("splice");
-    if (isReverse) {
-      methodTypes.set(required(methodName), TransformOpType.Reverse);
-    } else if (isSplice) {
-      methodTypes.set(required(methodName), TransformOpType.Splice);
-    } else {
-      methodTypes.set(required(methodName), TransformOpType.Swap);
-    }
-  }
-
-  const callPattern = new RegExp(
-    `${escapedHelper}\\.([a-zA-Z0-9$]+)\\([^,]+,\\s*(\\d+)\\)`,
-    "g"
-  );
+  const methodTypes = parseHelperMethodTypes(helperBody);
+  const callPattern = new RegExp(`${escapedHelper}\\.([a-zA-Z0-9$]+)\\([^,]+,\\s*(\\d+)\\)`, "g");
   const operations: TransformOp[] = [];
 
   for (const [, methodName, rawArgument] of functionBody.matchAll(callPattern)) {
     const argument = Number.parseInt(required(rawArgument), 10);
     const opType = methodTypes.get(required(methodName));
-    const isOpTypeMissing = !opType;
-    if (isOpTypeMissing) {
+    if (!opType) {
       continue;
     }
 
-    const isReverseOp = opType === TransformOpType.Reverse;
-    if (isReverseOp) {
-      operations.push({ type: TransformOpType.Reverse });
-    } else {
-      operations.push({
+    operations.push(
+      opType === TransformOpType.Reverse
+      ? { type: opType }
+      : {
         type: opType,
         argument
-      });
-    }
+      }
+    );
   }
 
   return operations.length > 0 ? operations : null;
@@ -101,8 +105,7 @@ function extractTransformOperations({ playerSource, functionName }: ExtractTrans
 
 export function findAndExtractOperations(playerSource: string) {
   const functionName = findSignatureFunctionName(playerSource);
-  const isFunctionNameMissing = !functionName;
-  if (isFunctionNameMissing) {
+  if (!functionName) {
     return null;
   }
 
