@@ -1,14 +1,13 @@
-import { botGuardVmEntrySchema, trustedResourceUrlSchema } from "@/lib/youtube/schemas";
+import { type BotGuardInterpreterUrl, botGuardVmEntrySchema, type SignalFunction } from "@/lib/youtube/schemas";
 import { z } from "@/lib/zod";
 import { createGuard } from "@/lib/zod-guard";
 import type { Prettify } from "@/types";
-import { isFunction, isString } from "#youtube/lib/value-guards";
+import { isFunction } from "#youtube/lib/value-guards";
 
 const VM_POLL_INTERVAL_MS = 500;
 const VM_POLL_MAX_ATTEMPTS = 60;
 
 const isBotGuardVmEntry = createGuard(botGuardVmEntrySchema);
-const isTrustedResourceUrl = createGuard(trustedResourceUrlSchema);
 const isSnapshotResponse = createGuard(z.string().min(1));
 
 export function getBotGuardVm(name: string) {
@@ -27,17 +26,13 @@ async function loadInterpreterScript(interpreterUrl: string) {
   });
 }
 
-function readInterpreterUrl(value: unknown) {
-  if (isString(value)) {
-    return value;
-  }
-
-  return isTrustedResourceUrl(value) ? value.privateDoNotAccessOrElseTrustedResourceUrlWrappedValue : undefined;
+function readInterpreterUrl(value: BotGuardInterpreterUrl | undefined) {
+  return typeof value === "object" ? value.privateDoNotAccessOrElseTrustedResourceUrlWrappedValue : value;
 }
 
 type EnsureBotGuardVmParams = Prettify<{
   globalName: string;
-  interpreterUrlRaw: unknown;
+  interpreterUrlRaw?: BotGuardInterpreterUrl;
 }>;
 export async function ensureBotGuardVm({ globalName, interpreterUrlRaw }: EnsureBotGuardVmParams) {
   const isVmAlreadyLoaded = Boolean(getBotGuardVm(globalName));
@@ -59,8 +54,6 @@ export async function ensureBotGuardVm({ globalName, interpreterUrlRaw }: Ensure
     await new Promise(resolve => setTimeout(resolve, VM_POLL_INTERVAL_MS));
   }
 }
-
-export type SignalFunction = (input: Uint8Array) => Promise<(input: Uint8Array) => Promise<Uint8Array>>;
 
 type InitBotGuardVmParams = Prettify<{
   botGuardEntry: z.infer<typeof botGuardVmEntrySchema>;

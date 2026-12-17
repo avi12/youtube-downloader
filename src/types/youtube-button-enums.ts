@@ -1,6 +1,5 @@
-import type { ButtonViewModelData } from "@/lib/ui/polymer-utils";
-
-export type { ButtonViewModelData };
+import { TooltipPlacement, TooltipStyle } from "./youtube-icon-enums";
+import { z } from "@/lib/zod";
 
 /** YouTube-internal Polymer view model - values reverse-engineered from YouTube's runtime. */
 export const ButtonSize = {
@@ -10,14 +9,10 @@ export const ButtonSize = {
   XSmall: "BUTTON_VIEW_MODEL_SIZE_XSMALL"
 } as const;
 
-export type ButtonSize = (typeof ButtonSize)[keyof typeof ButtonSize];
-
 /** YouTube-internal Polymer view model - values reverse-engineered from YouTube's runtime. */
 export const ButtonIconPosition = {
   Above: "BUTTON_VIEW_MODEL_ICON_POSITION_ABOVE"
 } as const;
-
-export type ButtonIconPosition = (typeof ButtonIconPosition)[keyof typeof ButtonIconPosition];
 
 /** YouTube-internal Polymer view model - values reverse-engineered from YouTube's runtime. */
 export const ButtonStyle = {
@@ -27,8 +22,6 @@ export const ButtonStyle = {
   Overlay: "BUTTON_VIEW_MODEL_STYLE_OVERLAY"
 } as const;
 
-export type ButtonStyle = (typeof ButtonStyle)[keyof typeof ButtonStyle];
-
 /** YouTube-internal Polymer view model - values reverse-engineered from YouTube's runtime. */
 export const ButtonType = {
   Filled: "BUTTON_VIEW_MODEL_TYPE_FILLED",
@@ -37,15 +30,11 @@ export const ButtonType = {
   Tonal: "BUTTON_VIEW_MODEL_TYPE_TONAL"
 } as const;
 
-export type ButtonType = (typeof ButtonType)[keyof typeof ButtonType];
-
 /** YouTube-internal Polymer view model - values reverse-engineered from YouTube's runtime. */
 export const ButtonState = {
   Active: "BUTTON_VIEW_MODEL_STATE_ACTIVE",
   Disabled: "BUTTON_VIEW_MODEL_STATE_DISABLED"
 } as const;
-
-export type ButtonState = (typeof ButtonState)[keyof typeof ButtonState];
 
 /** YouTube-internal Polymer view model - values reverse-engineered from YouTube's runtime. */
 export const IconName = {
@@ -95,3 +84,49 @@ export const IconName = {
 } as const;
 
 export type IconName = (typeof IconName)[keyof typeof IconName];
+
+/** YouTube's button view model, as the extension writes it onto `yt-button-view-model` */
+export const buttonViewModelDataSchema = z.looseObject({
+  accessibilityText: z.string(),
+  buttonSize: z.enum(ButtonSize),
+  iconPosition: z.enum(ButtonIconPosition).optional(),
+  style: z.enum(ButtonStyle),
+  type: z.enum(ButtonType),
+  iconName: z.enum(IconName).or(z.string()).optional(),
+  iconImage: z.looseObject({
+    url: z.string(),
+    width: z.number(),
+    height: z.number()
+  }).optional(),
+  title: z.string().optional(),
+  tooltip: z.string().optional(),
+  tooltipData: z.looseObject({
+    tooltipViewModel: z.looseObject({
+      tooltipText: z.string(),
+      placement: z.enum(TooltipPlacement),
+      style: z.enum(TooltipStyle)
+    }).optional()
+  }).optional(),
+  state: z.enum(ButtonState).optional(),
+  isDisabled: z.boolean().optional(),
+  isFullWidth: z.boolean().optional(),
+  enableFullWidthMargins: z.boolean().optional(),
+  enableIconButton: z.boolean().optional(),
+  accessibilityId: z.string().optional(),
+  onTap: z.looseObject({}).optional(),
+  targetId: z.string().optional(),
+  trackingParams: z.string().optional(),
+  shouldLogGestures: z.boolean().optional(),
+  useYoutubeLoggingDirectives: z.boolean().optional(),
+  loggingDirectives: z.looseObject({}).optional()
+});
+
+export type ButtonViewModelData = z.infer<typeof buttonViewModelDataSchema>;
+
+export const buttonA11ySchema = z.looseObject({
+  tabIndex: z.number(),
+  role: z.string(),
+  ariaChecked: z.string()
+});
+
+export type ButtonA11y = z.infer<typeof buttonA11ySchema>;

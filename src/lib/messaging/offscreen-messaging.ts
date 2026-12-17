@@ -1,5 +1,5 @@
 import { z } from "@/lib/zod";
-import { tolerated, uncheckedArray } from "@/lib/zod-guard";
+import { tolerated } from "@/lib/zod-guard";
 import type {
   AdaptiveFormatItem,
   DownloadRequest,
@@ -16,7 +16,7 @@ export const processStreamEndSchema = z.looseObject({
   filenameOutput: z.string(),
   videoMimeType: z.string(),
   audioMimeType: z.string(),
-  audioTrackLabels: uncheckedArray(z.string()),
+  audioTrackLabels: z.array(z.string()),
   audioTrackLanguages: tolerated(z.array(z.string())),
   defaultAudioTrackIndex: tolerated(z.number()),
   subtitleTracks: tolerated(

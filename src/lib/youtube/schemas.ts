@@ -1,7 +1,9 @@
 import { musicSearchResponseSchema } from "./music-search-types";
 import { z } from "@/lib/zod";
-import { createGuard, createLazyGuard } from "@/lib/zod-guard";
-import { DownloadType, type YtButtonViewModelElement } from "@/types";
+import { createElementGuard } from "@/lib/dom-guards";
+import { bytesSchema, createGuard, tolerated } from "@/lib/zod-guard";
+import { DownloadType } from "@/types";
+import { buttonViewModelDataSchema } from "@/types/youtube-button-enums";
 import { downloadRequestSchema, videoDataSchema } from "@/types/domain-types";
 import { playerResponseSchema } from "@/types/youtube-player-response";
 
@@ -13,9 +15,10 @@ export const playerCaptionTrackDataSchema = z.looseObject({
   displayName: z.string().optional()
 });
 
+// The player's internal context: a bag of module objects, each checked on its own as it's read
 export const isCaptionBusContext = createGuard(
   z.looseObject({
-    state: z.record(z.string(), z.unknown()).optional()
+    state: z.looseObject({}).optional()
   })
 );
 
@@ -24,7 +27,7 @@ export const captionEventBusSchema = z.looseObject({
     input: [
       z.string(),
       z.function({
-        input: [z.unknown()],
+        input: [z.json().optional()],
         output: z.void()
       })
     ],
@@ -32,44 +35,73 @@ export const captionEventBusSchema = z.looseObject({
   })
 });
 
+const signalFunctionSchema = z.function({
+  input: [bytesSchema],
+  output: z.promise(
+    z.function({
+      input: [bytesSchema],
+      output: z.promise(bytesSchema)
+    })
+  )
+});
+
+export type SignalFunction = z.infer<typeof signalFunctionSchema>;
+
+const botGuardCallbackSchema = z.function({
+  input: [],
+  output: z.void()
+});
+
 const botGuardSnapshotSchema = z.function({
-  input: [z.array(z.unknown())],
+  input: [z.tuple([z.undefined(), z.undefined(), z.array(signalFunctionSchema), z.undefined()])],
   output: z.string().nullable()
 });
 
+/** @see https://github.com/LuanRT/BgUtils/blob/main/src/core/botGuardClient.ts */
 export const botGuardVmEntrySchema = z.looseObject({
   a: z.function({
-    input: z.array(z.unknown()),
+    input: [
+      z.string(),
+      botGuardCallbackSchema,
+      z.boolean(),
+      z.undefined(),
+      botGuardCallbackSchema,
+      z.tuple([z.array(z.never()), z.array(z.never())])
+    ],
     output: z.tuple([botGuardSnapshotSchema.optional()]).nullish()
   })
 });
 
-export const trustedResourceUrlSchema = z.looseObject({
-  privateDoNotAccessOrElseTrustedResourceUrlWrappedValue: z.string()
-});
+export const botGuardInterpreterUrlSchema = z.union([
+  z.string(),
+  z.looseObject({
+    privateDoNotAccessOrElseTrustedResourceUrlWrappedValue: z.string()
+  })
+]);
+
+export type BotGuardInterpreterUrl = z.infer<typeof botGuardInterpreterUrlSchema>;
 
 export const isTrackDescriptor = createGuard(
   z.looseObject({
-    id: z.string(),
-    isAutoDubbed: z.unknown()
+    id: z.string()
   })
 );
 
-export const playlistVideoEntrySchema = z.looseObject({
+// A playlist row is either a video or the token for the next page
+const playlistEntrySchema = z.looseObject({
   playlistVideoRenderer: z.looseObject({
     videoId: z.string().optional()
-  })
-});
-
-export const playlistContinuationEntrySchema = z.looseObject({
+  }).optional(),
   continuationItemRenderer: z.looseObject({
     continuationEndpoint: z.looseObject({
       continuationCommand: z.looseObject({
         token: z.string().optional()
       }).optional()
     }).optional()
-  })
+  }).optional()
 });
+
+export type PlaylistEntry = z.infer<typeof playlistEntrySchema>;
 
 const lockupRendererSchema = z.looseObject({
   contentId: z.string().optional()
@@ -85,17 +117,8 @@ const lockupCardDataSchema = z.looseObject({
   videoRenderer: videoRendererSchema.optional()
 });
 
-export const isYtcfg = createGuard(
-  z.looseObject({
-    get: z.function({
-      input: [z.string()],
-      output: z.unknown()
-    }).optional()
-  })
-);
-
 const continuationItemListSchema = z.looseObject({
-  continuationItems: z.array(z.unknown()).optional()
+  continuationItems: z.array(playlistEntrySchema).optional()
 });
 
 const appendContinuationActionSchema = z.looseObject({
@@ -107,7 +130,7 @@ export const browseContinuationResponseSchema = z.looseObject({
 });
 
 const playlistVideoListRendererSchema = z.looseObject({
-  contents: z.array(z.unknown()).optional()
+  contents: z.array(playlistEntrySchema).optional()
 });
 
 const itemSectionContentSchema = z.looseObject({
@@ -192,12 +215,13 @@ export const isTpYtPaperInputElement = createGuard(tpYtPaperInputSchema);
 
 const YT_BUTTON_VIEW_MODEL_TAG = "YT-BUTTON-VIEW-MODEL";
 
-// Lazy: `HTMLElement` doesn't exist when WXT imports the entrypoints in Node
-export const isYtButtonViewModelElement = createLazyGuard(
-  () => z.custom<YtButtonViewModelElement>(
-    value => value instanceof HTMLElement && value.tagName === YT_BUTTON_VIEW_MODEL_TAG
-  )
-);
+// The extension writes `data`; a value YouTube shaped differently is let through rather than rejecting the element
+export const ytButtonViewModelSchema = z.looseObject({
+  tagName: z.literal(YT_BUTTON_VIEW_MODEL_TAG),
+  data: tolerated(buttonViewModelDataSchema)
+});
+
+export const isYtButtonViewModelElement = createElementGuard(ytButtonViewModelSchema);
 
 const iconNamedElementSchema = z.looseObject({
   data: z.looseObject({ iconName: z.string() })
@@ -213,11 +237,7 @@ const ytLockupViewModelElementSchema = z.looseObject({
   data: lockupCardDataSchema
 });
 
-export type YtLockupViewModelElement = HTMLElement & z.infer<typeof ytLockupViewModelElementSchema>;
-
-export const isYtLockupViewModelElement = createGuard(
-  z.custom<YtLockupViewModelElement>(value => ytLockupViewModelElementSchema.safeParse(value).success)
-);
+export const isYtLockupViewModelElement = createElementGuard(ytLockupViewModelElementSchema);
 
 export type YtInitialDataPlaylist = z.infer<typeof ytInitialDataPlaylistSchema>;
 export type BrowseContinuationResponse = z.infer<typeof browseContinuationResponseSchema>;

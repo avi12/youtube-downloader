@@ -13,7 +13,7 @@ import {
 import type { Prettify } from "./prettify";
 import { adaptiveFormatSchema } from "./youtube-format-types";
 import { z } from "@/lib/zod";
-import { tolerated, uncheckedArray } from "@/lib/zod-guard";
+import { tolerated } from "@/lib/zod-guard";
 
 export type VideoTabParams = Prettify<{
   videoId: string;
@@ -25,7 +25,7 @@ export const sabrConfigSchema = z.looseObject({
   videoPlaybackUstreamerConfig: z.string(),
   clientName: z.number(),
   clientVersion: z.string(),
-  formats: uncheckedArray(adaptiveFormatSchema)
+  formats: z.array(adaptiveFormatSchema)
 });
 
 export type SabrConfig = Prettify<z.infer<typeof sabrConfigSchema>>;

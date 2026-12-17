@@ -16,11 +16,6 @@ export function tolerated<Schema extends z.ZodType>(schema: Schema) {
   return schema.optional().catch(undefined);
 }
 
-/** A required array whose items are typed by the schema but not checked, so one odd item can't reject the rest */
-export function uncheckedArray<Schema extends z.ZodType>(_itemSchema: Schema) {
-  return z.custom<z.infer<Schema>[]>(Array.isArray);
-}
-
 /**
  * A guard whose schema is built on first use. For classes that exist only in a browser (`Element`, `CSSStyleRule`): a
  * schema built at import time would throw when WXT imports the entrypoints in Node to read their options
@@ -28,3 +23,6 @@ export function uncheckedArray<Schema extends z.ZodType>(_itemSchema: Schema) {
 export function createLazyGuard<Schema extends z.ZodType>(getSchema: () => Schema) {
   return (value: unknown): value is z.infer<Schema> => getSchema().safeParse(value).success;
 }
+
+/** Bytes, checked by class only so validating never reads or copies them */
+export const bytesSchema: z.ZodType<Uint8Array> = z.instanceof(Uint8Array);

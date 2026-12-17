@@ -1,7 +1,6 @@
 import {
   browseContinuationResponseSchema,
-  playlistContinuationEntrySchema,
-  playlistVideoEntrySchema,
+  type PlaylistEntry,
   type YtInitialDataPlaylist,
   ytInitialDataPlaylistSchema
 } from "@/lib/youtube/schemas";
@@ -33,34 +32,27 @@ export type PlaylistContents = Prettify<{
 
 const isBrowseContinuationResponse = createGuard(browseContinuationResponseSchema);
 const isInitialDataPlaylist = createGuard(ytInitialDataPlaylistSchema);
-const isPlaylistVideoEntry = createGuard(playlistVideoEntrySchema);
-const isContinuationEntry = createGuard(playlistContinuationEntrySchema);
 
 type ParsedEntries = Prettify<{
   videoIds: string[];
   continuationToken: string | null;
 }>;
 
-function parseEntries(entries: readonly unknown[]) {
+function parseEntries(entries: readonly PlaylistEntry[]) {
   const videoIds: string[] = [];
   let continuationToken: string | null = null;
-  for (const entry of entries) {
-    if (isPlaylistVideoEntry(entry)) {
-      const videoId = entry.playlistVideoRenderer.videoId;
-      if (videoId) {
-        videoIds.push(videoId);
-      }
-
-      continue;
+  for (const { playlistVideoRenderer, continuationItemRenderer } of entries) {
+    const videoId = playlistVideoRenderer?.videoId;
+    if (videoId) {
+      videoIds.push(videoId);
     }
 
-    if (isContinuationEntry(entry)) {
-      const token = entry.continuationItemRenderer.continuationEndpoint?.continuationCommand?.token;
-      if (token) {
-        continuationToken = token;
-      }
+    const token = continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+    if (token) {
+      continuationToken = token;
     }
   }
+
   return {
     videoIds,
     continuationToken

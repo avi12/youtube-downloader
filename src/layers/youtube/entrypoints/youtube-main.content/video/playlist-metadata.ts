@@ -4,15 +4,15 @@ import { buildAndDispatchVideoData, shortsPageDataSchema } from "./capture-dispa
 import { getPageRoute, getRouteVideoId, PageRoute } from "./page-route";
 import { CrossWorldMessage, crossWorldMessenger } from "@/lib/messaging/cross-world-messenger";
 import { playlistMetadataSignal } from "@/lib/ui/synced-stores.svelte";
-import { isPlayerResponse } from "@/lib/youtube/schemas";
 import { z } from "@/lib/zod";
 import { createGuard } from "@/lib/zod-guard";
+import { playerResponseSchema } from "@/types/youtube-player-response";
 
 const WATCH_FLEXY_TAG = "ytd-watch-flexy";
 const PLAYER_DATA_POLL_ATTEMPTS = 20;
 const PLAYER_DATA_POLL_INTERVAL_MS = 250;
 
-const isWatchFlexy = createGuard(z.looseObject({ playerData: z.unknown() }));
+const isWatchFlexy = createGuard(z.looseObject({ playerData: playerResponseSchema }));
 
 const textRunsSchema = z.looseObject({
   runs: z.array(z.looseObject({ text: z.string().optional() })).optional()
@@ -70,7 +70,7 @@ function handleNavigation() {
 const isNavigateDetail = createGuard(
   z.looseObject({
     response: z.looseObject({
-      playerResponse: z.unknown(),
+      playerResponse: playerResponseSchema,
       response: shortsPageDataSchema.optional()
     })
   })
@@ -93,8 +93,8 @@ export async function handleNavigateSuccess(event: Event) {
   if (route === PageRoute.Shorts) {
     const navigateResponse = readNavigateResponse(event);
     const playerResponse = navigateResponse?.playerResponse;
-    const isMatchingShort = isPlayerResponse(playerResponse) && playerResponse.videoDetails?.videoId === expectedVideoId;
-    if (isMatchingShort) {
+    const isMatchingShort = playerResponse?.videoDetails?.videoId === expectedVideoId;
+    if (playerResponse && isMatchingShort) {
       await buildAndDispatchVideoData({
         playerResponse,
         shortsPageData: navigateResponse?.response
@@ -111,8 +111,8 @@ export async function handleNavigateSuccess(event: Event) {
   for (let attempt = 0; attempt < PLAYER_DATA_POLL_ATTEMPTS; attempt++) {
     const elWatchFlexy = document.querySelector(WATCH_FLEXY_TAG);
     const playerResponse = isWatchFlexy(elWatchFlexy) ? elWatchFlexy.playerData : null;
-    const isReady = isPlayerResponse(playerResponse) && playerResponse.videoDetails?.videoId === expectedVideoId;
-    if (isReady) {
+    const isReady = playerResponse?.videoDetails?.videoId === expectedVideoId;
+    if (playerResponse && isReady) {
       await buildAndDispatchVideoData({ playerResponse });
       return;
     }

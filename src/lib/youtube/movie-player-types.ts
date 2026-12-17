@@ -1,74 +1,46 @@
-import type { captionEventBusSchema, playerCaptionTrackDataSchema } from "./schemas";
-import type { z } from "@/lib/zod";
-import type { PlayerResponse, Prettify } from "@/types";
+import { type captionEventBusSchema, playerCaptionTrackDataSchema } from "./schemas";
+import { z } from "@/lib/zod";
+import type { Prettify } from "@/types";
+import { playerResponseSchema } from "@/types/youtube-player-response";
 
-export interface MoviePlayerElement extends HTMLElement {
-  playVideo?: () => void;
-  pauseVideo?: () => void;
-  stopVideo?: () => void;
-  seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
-  setPlaybackRate?: (rate: number) => void;
+const playerActionSchema = z.function({
+  input: [],
+  output: z.void()
+});
 
-  getPlayerState?: () => number;
-  getCurrentTime?: () => number;
-  getDuration?: () => number;
-  getVideoLoadedFraction?: () => number;
-  getPlaybackQuality?: () => string;
-  getAvailableQualityLevels?: () => string[];
+/** `getOption("captions", "track")`: the active caption track, or an empty object when captions are off */
+export const playerGetOptionSchema = z.function({
+  input: [z.string(), z.string()],
+  output: playerCaptionTrackDataSchema.partial().optional()
+});
 
-  getVideoData?: () => {
-    video_id: string;
-    title: string;
-    author: string;
-    isLive?: boolean;
-  };
-  getVideoUrl?: () => string;
-  getPlayerResponse?: () => PlayerResponse | undefined;
-  getVideoEmbedCode?: () => string;
+/** The `#movie_player` element's API, as far as the extension calls it. Every method is optional: an embed or a player still loading lacks some */
+export const moviePlayerSchema = z.looseObject({
+  playVideo: playerActionSchema.optional(),
+  pauseVideo: playerActionSchema.optional(),
+  stopVideo: playerActionSchema.optional(),
+  mute: playerActionSchema.optional(),
+  getPlayerResponse: z.function({
+    input: [],
+    output: playerResponseSchema.optional()
+  }).optional(),
+  getOption: playerGetOptionSchema.optional(),
+  isSubtitlesOn: z.function({
+    input: [],
+    output: z.boolean()
+  }).optional(),
+  // Keys are minified; one value is the track descriptor, found by its shape
+  getAudioTrack: z.function({
+    input: [],
+    output: z.looseObject({}).nullable()
+  }).optional(),
+  /** Set by the extension so the audio-track bus is subscribed once */
+  __ytdlAudioWatched: z.boolean().optional(),
+  /** Set by the extension so the captions bus is subscribed once */
+  __ytdlCaptionWatched: z.boolean().optional()
+});
 
-  mute?: () => void;
-  unMute?: () => void;
-  isMuted?: () => boolean;
-  setVolume?: (volume: number) => void;
-  getVolume?: () => number;
-
-  loadVideoById?: (videoId: string, startSeconds?: number) => void;
-  cueVideoById?: (videoId: string, startSeconds?: number) => void;
-
-  nextVideo?: () => void;
-  previousVideo?: () => void;
-  playVideoAt?: (index: number) => void;
-  getPlaylist?: () => string[];
-  getPlaylistIndex?: () => number;
-
-  setSize?: (width: number, height: number) => void;
-  destroy?: () => void;
-
-  /** Internal flag set by ytdl to prevent double-subscribing to internalaudioformatchange on the player bus. */
-  __ytdlAudioWatched?: boolean;
-  /** Internal flag set by ytdl to prevent double-subscribing to captionschanged on the player bus. */
-  __ytdlCaptionWatched?: boolean;
-
-  getOption?: (module: string, option: string) => unknown;
-  setOption?: (module: string, option: string, value: unknown) => void;
-  isSubtitlesOn?: () => boolean;
-  toggleSubtitlesOn?: (on?: boolean) => void;
-  loadModule?: (module: string) => void;
-
-  getAudioTrack?: () => Record<string, unknown> | null;
-  getAvailableAudioTracks?: () => {
-    gw?: {
-      id?: string;
-      name?: string;
-    };
-  }[];
-  setAudioTrack?: (track: {
-    gw?: {
-      id?: string;
-      name?: string;
-    };
-  }) => void;
-}
+export type MoviePlayerElement = HTMLElement & z.infer<typeof moviePlayerSchema>;
 
 export type PlayerCaptionTrackData = Prettify<z.infer<typeof playerCaptionTrackDataSchema>>;
 

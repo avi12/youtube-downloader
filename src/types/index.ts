@@ -1,6 +1,5 @@
 export type {
   AdaptiveFormatItem,
-  ButtonViewModelData,
   CaptionTrack,
   PlayerResponse,
   TpYtIronDropdownElement,
@@ -11,6 +10,7 @@ export type {
   YtdlMediaCapture
 } from "./youtube";
 
+export type { ButtonA11y, ButtonViewModelData } from "./youtube-button-enums";
 export type { RecentDownloadEntry } from "@/lib/storage/recent-downloads-db";
 export type { VideoDetail, VideoQueueItem } from "@/lib/storage/storage";
 export type { InterruptedDownload, ProgressUpdate } from "@/lib/messaging/messaging";
@@ -23,8 +23,6 @@ export {
   ButtonStyle,
   ButtonType,
   IconName,
-  TooltipPlacement,
-  TooltipStyle,
   YtIconName
 } from "./youtube";
 

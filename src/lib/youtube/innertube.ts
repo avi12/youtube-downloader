@@ -61,7 +61,7 @@ export type InnertubeSearchRequest = Prettify<{
 export type InnertubeGenerateItRequest = readonly [requestKey: string, snapshotResponse: string];
 
 // The integrity token, followed by fields the extension ignores
-export const isInnertubeGenerateItResponse = createGuard(z.tuple([z.string().min(1)], z.unknown()));
+export const isInnertubeGenerateItResponse = createGuard(z.tuple([z.string().min(1)], z.json()));
 
 export type InnertubeBrowseRequest = Prettify<{
   browseId: `FE${string}` | `UC${string}` | `VL${string}` | `MPLA${string}` | `MPRE${string}` | (string & {});

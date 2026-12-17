@@ -1,8 +1,9 @@
 import { required } from "@/lib/required";
-import type { CaptionEventBus, MoviePlayerElement } from "./movie-player-types";
+import { type CaptionEventBus, type MoviePlayerElement, moviePlayerSchema, playerGetOptionSchema } from "./movie-player-types";
 import { captionEventBusSchema, isCaptionBusContext, playerCaptionTrackDataSchema } from "./schemas";
-import { z } from "@/lib/zod";
-import { createGuard, createLazyGuard } from "@/lib/zod-guard";
+import type { z } from "@/lib/zod";
+import { createElementGuard } from "@/lib/dom-guards";
+import { createGuard } from "@/lib/zod-guard";
 
 export {
   ACTIVE_AUDIO_ATTR,
@@ -11,8 +12,7 @@ export {
   type PlayerCaptionTrackData
 } from "./movie-player-types";
 
-// The player's methods are all optional, so being an HTML element is all there is to check
-const isMoviePlayer = createLazyGuard(() => z.custom<MoviePlayerElement>(value => value instanceof HTMLElement));
+const isMoviePlayer = createElementGuard(moviePlayerSchema);
 
 export function getMoviePlayer() {
   const elPlayer = document.querySelector("#movie_player");
@@ -21,16 +21,12 @@ export function getMoviePlayer() {
 
 export const isPlayerCaptionTrackData = createGuard(playerCaptionTrackDataSchema);
 
-const getOptionSchema = z.function({
-  input: [z.string(), z.string()],
-  output: z.unknown()
-});
-const isGetOption = createGuard(getOptionSchema);
+const isGetOption = createGuard(playerGetOptionSchema);
 const isCaptionEventBus = createGuard(captionEventBusSchema);
 
 export function capturePlayerCaptionBuses(player: MoviePlayerElement) {
   let proto: MoviePlayerElement | null = player;
-  let rawGetOption: z.infer<typeof getOptionSchema> | null = null;
+  let rawGetOption: z.infer<typeof playerGetOptionSchema> | null = null;
 
   while (proto) {
     const desc = Object.getOwnPropertyDescriptor(proto, "getOption");

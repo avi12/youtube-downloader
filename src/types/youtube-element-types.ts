@@ -1,11 +1,8 @@
-import type { ButtonViewModelData } from "./youtube-button-enums";
-import type { tpYtPaperInputSchema } from "@/lib/youtube/schemas";
+import type { tpYtPaperInputSchema, ytButtonViewModelSchema } from "@/lib/youtube/schemas";
 import type { z } from "@/lib/zod";
 
 /** YouTube-internal Polymer view model - values reverse-engineered from YouTube's runtime. */
-export interface YtButtonViewModelElement extends HTMLElement {
-  data: ButtonViewModelData;
-}
+export type YtButtonViewModelElement = HTMLElement & z.infer<typeof ytButtonViewModelSchema>;
 
 /** @see https://github.com/PolymerElements/paper-dropdown-menu */
 interface TpYtPaperDropdownMenuElement extends HTMLElement {

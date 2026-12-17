@@ -1,5 +1,5 @@
 import { z } from "@/lib/zod";
-import { createLazyGuard } from "@/lib/zod-guard";
+import { createGuard, createLazyGuard } from "@/lib/zod-guard";
 
 /** Type guards for the DOM classes the extension tells apart, in the same zod form as the page-object guards */
 export const isElement = createLazyGuard(() => z.instanceof(Element));
@@ -20,3 +20,9 @@ export const isVideoElement = createLazyGuard(() => z.instanceof(HTMLVideoElemen
 export const isBlob = createLazyGuard(() => z.instanceof(Blob));
 export const isIframeElement = createLazyGuard(() => z.instanceof(HTMLIFrameElement));
 export const isScriptElement = createLazyGuard(() => z.instanceof(HTMLScriptElement));
+
+/** An HTML element carrying the properties the schema describes, checked in place so it stays the live element */
+export function createElementGuard<Schema extends z.ZodType>(schema: Schema) {
+  const isShaped = createGuard(schema);
+  return (value: unknown): value is HTMLElement & z.infer<Schema> => isHtmlElement(value) && isShaped(value);
+}

@@ -2,7 +2,6 @@ import { DownloadType, type ProgressType } from "./download-enums";
 import type { Prettify } from "./prettify";
 import {
   codecPreferencesSchema,
-  type SabrConfig,
   sabrConfigSchema,
   type SubtitleTrack,
   type VideoMetadata,
@@ -11,7 +10,7 @@ import {
 import { adaptiveFormatSchema, captionTrackSchema, translationLanguageSchema } from "./youtube-format-types";
 import { playerResponseSchema } from "./youtube-player-response";
 import { z } from "@/lib/zod";
-import { tolerated, uncheckedArray } from "@/lib/zod-guard";
+import { tolerated } from "@/lib/zod-guard";
 
 export type DownloadProgressEntry = Prettify<{
   isDownloading: boolean;
@@ -105,14 +104,14 @@ export const videoDataSchema = z.looseObject({
   isMusic: z.boolean(),
   isDownloadable: z.boolean(),
   isLive: z.boolean(),
-  videoFormats: uncheckedArray(adaptiveFormatSchema),
+  videoFormats: z.array(adaptiveFormatSchema),
   // Every codec variant per height; videoFormats keeps one per height for the quality list
   videoFormatVariants: tolerated(z.array(adaptiveFormatSchema)),
-  audioFormats: uncheckedArray(adaptiveFormatSchema),
-  captionTracks: uncheckedArray(captionTrackSchema),
+  audioFormats: z.array(adaptiveFormatSchema),
+  captionTracks: z.array(captionTrackSchema),
   sourceCaptionLanguageCode: tolerated(z.string()),
-  translationLanguages: uncheckedArray(translationLanguageSchema),
-  sabrConfig: z.custom<SabrConfig | null>(value => typeof value === "object"),
+  translationLanguages: z.array(translationLanguageSchema),
+  sabrConfig: sabrConfigSchema.nullable(),
   progressiveUrl: z.string().nullable()
 });
 

@@ -1,17 +1,6 @@
 import { isHtmlElement } from "@/lib/dom-guards";
 import { CrossWorldMessage, crossWorldMessenger } from "@/lib/messaging/cross-world-messenger";
-import type {
-  ButtonIconPosition,
-  ButtonSize,
-  ButtonState,
-  ButtonStyle,
-  ButtonType,
-  IconName,
-  Prettify,
-  TooltipPlacement,
-  TooltipStyle,
-  YtIconName
-} from "@/types";
+import type { ButtonA11y, ButtonViewModelData, YtIconName } from "@/types";
 
 export { attachSettingsOptions, DATA_SETTINGS_OPTIONS_ID_ATTR, isYtdSettingsOptionsRenderer } from "./polymer-settings-options";
 
@@ -52,45 +41,8 @@ export function applyPolymerCustomStyles({ element, styles }: {
 
 export function sendButtonData({ elButton, data, a11y }: {
   elButton: Element;
-  a11y?: {
-    tabIndex: number;
-    role: string;
-    ariaChecked: string;
-  };
-  data: {
-    accessibilityText: string;
-    buttonSize: ButtonSize;
-    iconPosition?: ButtonIconPosition;
-    style: ButtonStyle;
-    type: ButtonType;
-    iconName?: IconName | (string & {});
-    iconImage?: {
-      url: string;
-      width: number;
-      height: number;
-    };
-    title?: string;
-    tooltip?: string;
-    tooltipData?: {
-      tooltipViewModel?: {
-        tooltipText: string;
-        placement: TooltipPlacement;
-        style: TooltipStyle;
-      };
-    };
-    state?: ButtonState;
-    isDisabled?: boolean;
-    isFullWidth?: boolean;
-    enableFullWidthMargins?: boolean;
-    enableIconButton?: boolean;
-    accessibilityId?: string;
-    onTap?: Record<string, unknown>;
-    targetId?: string;
-    trackingParams?: string;
-    shouldLogGestures?: boolean;
-    useYoutubeLoggingDirectives?: boolean;
-    loggingDirectives?: Record<string, unknown>;
-  };
+  a11y?: ButtonA11y;
+  data: ButtonViewModelData;
 }) {
   crossWorldMessenger.sendMessage(CrossWorldMessage.SetButtonData, {
     selector: `[${DATA_BUTTON_ID_ATTR}="${elButton.getAttribute(DATA_BUTTON_ID_ATTR)}"]`,
@@ -99,4 +51,3 @@ export function sendButtonData({ elButton, data, a11y }: {
   }).catch(() => {});
 }
 
-export type ButtonViewModelData = Prettify<Parameters<typeof sendButtonData>[0]["data"]>;

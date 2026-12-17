@@ -1,8 +1,9 @@
 // Guards for payloads that cross worlds, where page scripts can forge anything
 import { z } from "@/lib/zod";
-import { createGuard, tolerated } from "@/lib/zod-guard";
+import { bytesSchema, createGuard, tolerated } from "@/lib/zod-guard";
 import { DownloadType, ProgressType } from "@/types";
 import { codecPreferencesSchema, videoMetadataSchema } from "@/types/settings-types";
+import { buttonA11ySchema, buttonViewModelDataSchema } from "@/types/youtube-button-enums";
 
 const anyNumberSchema = z.union([z.number(), z.nan()]);
 
@@ -30,21 +31,19 @@ export const isStreamErrorPayload = createGuard(
 );
 
 // Stripping objects, since a loose one would walk every index of the byte arrays
-const bytesSchema = z.lazy(() => z.instanceof(Uint8Array)).nullable();
-
 export const isStreamDataPayload = createGuard(
   z.object({
     downloadType: z.enum(DownloadType),
     videoId: z.string(),
     filenameOutput: z.string(),
-    videoData: bytesSchema,
-    audioData: bytesSchema,
+    videoData: bytesSchema.nullable(),
+    audioData: bytesSchema.nullable(),
     videoMimeType: z.string(),
     audioMimeType: z.string(),
     audioLabel: z.string(),
     additionalAudioData: z.array(
       z.object({
-        data: bytesSchema,
+        data: bytesSchema.nullable(),
         mimeType: z.string(),
         label: z.string()
       })
@@ -103,12 +102,8 @@ export const isCreateDropdownPayload = createGuard(
 export const isSetButtonDataPayload = createGuard(
   z.looseObject({
     selector: z.string(),
-    data: z.looseObject({}),
-    a11y: z.looseObject({
-      tabIndex: z.number(),
-      role: z.string(),
-      ariaChecked: z.string()
-    }).optional()
+    data: buttonViewModelDataSchema,
+    a11y: buttonA11ySchema.optional()
   })
 );
 

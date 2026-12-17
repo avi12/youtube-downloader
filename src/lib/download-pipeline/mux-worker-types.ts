@@ -1,5 +1,5 @@
 import { z } from "@/lib/zod";
-import { tolerated } from "@/lib/zod-guard";
+import { bytesSchema, tolerated } from "@/lib/zod-guard";
 import type { Prettify } from "@/types";
 import { videoMetadataSchema } from "@/types/settings-types";
 
@@ -23,7 +23,6 @@ export enum FFmpegCoreBuild {
 
 // Binary fields are checked by class only, so validating a job never reads or copies its bytes
 const arrayBufferSchema = z.instanceof(ArrayBuffer);
-const bytesSchema: z.ZodType<Uint8Array> = z.instanceof(Uint8Array);
 
 // Names come from YouTube data that is let through unchecked, so a missing one must not fail the job
 const trackNameSchema = z.string().catch("");

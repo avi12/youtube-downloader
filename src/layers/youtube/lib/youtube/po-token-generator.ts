@@ -1,5 +1,4 @@
 import { ensureBotGuardVm, getBotGuardVm, initBotGuardVm } from "./botguard-vm";
-import type { SignalFunction } from "./botguard-vm";
 import { base64ToUint8Array } from "@/lib/utils/binary";
 import {
   type InnertubeAttGetRequest,
@@ -8,6 +7,7 @@ import {
   type InnertubeGenerateItRequest,
   isInnertubeGenerateItResponse
 } from "@/lib/youtube/innertube";
+import { botGuardInterpreterUrlSchema, type SignalFunction } from "@/lib/youtube/schemas";
 import { getYtcfg, YtcfgKey } from "@/lib/youtube/ytcfg";
 import { z } from "@/lib/zod";
 import { createGuard } from "@/lib/zod-guard";
@@ -18,7 +18,7 @@ const isChallengeResponse = createGuard(
     bgChallenge: z.looseObject({
       program: z.string().optional(),
       globalName: z.string().optional(),
-      interpreterUrl: z.unknown()
+      interpreterUrl: botGuardInterpreterUrlSchema.optional()
     }).nullish()
   })
 );
