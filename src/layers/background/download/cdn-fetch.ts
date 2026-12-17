@@ -194,13 +194,14 @@ export async function fetchWithProgress(
 
     consecutiveRetries = 0;
     try {
-      return appendData(
-               partialData, await readResponseBody({
-        response,
-        onBytes,
-        onChunk
-      })
-             );
+      return appendData({
+        partialData,
+        data: await readResponseBody({
+          response,
+          onBytes,
+          onChunk
+        })
+      });
     } catch (error) {
       if (!(error instanceof StreamStallError)) {
         throw error;
