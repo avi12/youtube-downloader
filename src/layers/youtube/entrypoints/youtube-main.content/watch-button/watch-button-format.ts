@@ -3,16 +3,19 @@ import { ProgressType } from "@/types";
 
 export type { ButtonViewState } from "./watch-button-types";
 
+function labelOf(text: string) {
+  return {
+    title: text,
+    accessibilityText: text
+  };
+}
+
 export function buildDownloadTitle(state: ButtonViewState) {
   const {
     isDone, isDownloading, isError, isUnavailable, isInterrupted, isDownloadable, downloadProgress, progressType
   } = state;
-  const isProcessing = isDownloading && progressType === ProgressType.FFmpeg;
   if (!isDownloadable) {
-    return {
-      title: "Not downloadable",
-      accessibilityText: "Not downloadable"
-    };
+    return labelOf("Not downloadable");
   }
 
   if (isUnavailable) {
@@ -23,12 +26,10 @@ export function buildDownloadTitle(state: ButtonViewState) {
   }
 
   if (isDone) {
-    return {
-      title: "Download again",
-      accessibilityText: "Download again"
-    };
+    return labelOf("Download again");
   }
 
+  const isProcessing = isDownloading && progressType === ProgressType.FFmpeg;
   if (isProcessing) {
     return {
       title: downloadProgress,
@@ -57,10 +58,7 @@ export function buildDownloadTitle(state: ButtonViewState) {
     };
   }
 
-  return {
-    title: "Download",
-    accessibilityText: "Download"
-  };
+  return labelOf("Download");
 }
 
 export function buildDownloadTooltip(state: ButtonViewState) {
@@ -72,14 +70,11 @@ export function buildDownloadTooltip(state: ButtonViewState) {
     return "";
   }
 
+  const base = quality ? `${filename} - ${quality}` : filename;
   if (isUnavailable) {
-    return `${quality ? `${filename} - ${quality}` : filename} - unavailable, may have been removed`;
+    return `${base} - unavailable, may have been removed`;
   }
 
-  const isProcessing = isDownloading && progressType === ProgressType.FFmpeg;
-  const isPreparingDownload = isDownloading && !isProgressNonZero;
-  const isActivelyDownloading = isDownloading && isProgressNonZero;
-  const base = quality ? `${filename} - ${quality}` : filename;
   if (isDone) {
     return base;
   }
@@ -90,22 +85,16 @@ export function buildDownloadTooltip(state: ButtonViewState) {
 
   if (isInterrupted) {
     const hasInterruptedProgress = downloadProgress !== "0%";
-    return hasInterruptedProgress
-      ? `${base} - paused at ${downloadProgress}`
-      : base;
+    return hasInterruptedProgress ? `${base} - paused at ${downloadProgress}` : base;
   }
 
-  if (isProcessing) {
+  if (!isDownloading) {
+    return base;
+  }
+
+  if (progressType === ProgressType.FFmpeg) {
     return `${base} - ${downloadProgress} (processing), click to cancel`;
   }
 
-  if (isPreparingDownload) {
-    return `${base} - preparing`;
-  }
-
-  if (isActivelyDownloading) {
-    return `${base} - ${downloadProgress} downloaded`;
-  }
-
-  return base;
+  return isProgressNonZero ? `${base} - ${downloadProgress} downloaded` : `${base} - preparing`;
 }
