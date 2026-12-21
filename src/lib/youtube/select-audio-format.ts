@@ -3,6 +3,7 @@ import {
   isAudioCodecPreferredForContainer,
   isAudioMimeNativeForContainer,
 } from "@/lib/utils/container-specs";
+import { resolveAutoExtension } from "@/lib/utils/mime-types";
 import { AudioTrackLanguageMode } from "@/types";
 import type { AdaptiveFormatItem, CodecPreferences, Prettify } from "@/types";
 
@@ -206,4 +207,37 @@ export function alignAudioFormatToExtension({
     pickBestByBitrate(candidates) ??
     currentFormat
   );
+}
+
+type ResolveAudioExtensionForFormatParams = Prettify<{
+  offeredMimeTypes: string[];
+  audioMimeType: string;
+  extension: string;
+  defaultExtension: string;
+}>;
+// A container no offered format fits as-is (MP3, WAV, FLAC...) is a transcode target, so it holds
+// whichever format is picked; only a container some format fits follows the picked format
+export function resolveAudioExtensionForFormat({
+  offeredMimeTypes,
+  audioMimeType,
+  extension,
+  defaultExtension,
+}: ResolveAudioExtensionForFormatParams) {
+  function isNativeFor(mimeType: string) {
+    return isAudioMimeNativeForContainer({
+      audioMimeType: mimeType,
+      targetExtension: extension,
+    });
+  }
+
+  const isKept = isNativeFor(audioMimeType) || !offeredMimeTypes.some(isNativeFor);
+  if (isKept) {
+    return extension;
+  }
+
+  return resolveAutoExtension({
+    extension: defaultExtension,
+    mimeType: audioMimeType,
+    isAudio: true,
+  });
 }

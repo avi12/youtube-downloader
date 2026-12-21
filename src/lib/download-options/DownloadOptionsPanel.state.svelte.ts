@@ -34,11 +34,7 @@ import {
   interruptedDownloadStore,
   statusProgressSignal,
 } from "@/lib/ui/synced-stores.svelte";
-import {
-  getCompatibleFilename,
-  isAudioMimeNativeForContainer,
-  resolveAutoExtension,
-} from "@/lib/utils/containers";
+import { getCompatibleFilename } from "@/lib/utils/containers";
 import {
   pinAudioCodecPreferences,
   pinVideoCodecPreferences,
@@ -49,6 +45,7 @@ import { selectVideoFormatForQuality } from "@/lib/youtube/select-video-quality"
 import {
   alignAudioFormatToExtension,
   calculateWeightedProgress,
+  resolveAudioExtensionForFormat,
 } from "@/lib/youtube/video-helpers";
 import {
   type AdaptiveFormatItem,
@@ -266,18 +263,11 @@ export function createPanelState({
       return;
     }
 
-    const isCurrentCompatible = isAudioMimeNativeForContainer({
+    extension = resolveAudioExtensionForFormat({
+      offeredMimeTypes: untrack(() => getVideoData().audioFormats.map((format) => format.mimeType)),
       audioMimeType: currentAudioFormat.mimeType,
-      targetExtension: untrack(() => extension),
-    });
-    if (isCurrentCompatible) {
-      return;
-    }
-
-    extension = resolveAutoExtension({
-      extension: CONTENT_OPTIONS.ext.audio,
-      mimeType: currentAudioFormat.mimeType,
-      isAudio: true,
+      extension: untrack(() => extension),
+      defaultExtension: untrack(() => CONTENT_OPTIONS.ext.audio),
     });
   });
 
