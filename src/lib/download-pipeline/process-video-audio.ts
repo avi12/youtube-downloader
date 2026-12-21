@@ -11,7 +11,7 @@ import {
 import { runMuxVideoAudio } from "./ffmpeg-instance";
 import { OPFS_MUX_OUTPUT_SUFFIX } from "./opfs-constants";
 import { addToPlaylistBundle } from "./playlist-bundle";
-import { ProgressType } from "@/types";
+import { DownloadType, ProgressType } from "@/types";
 import type { Prettify, ProcessStreamData } from "@/types";
 
 
@@ -28,7 +28,8 @@ export async function processVideoAudio({ item, isCancelled }: ProcessVideoAudio
   const videoData = item.videoFile ? null : toUint8Array(item.videoData);
   const audioData = toUint8Array(item.audioData);
   const isVideoMissing = !videoData && !item.videoFile;
-  const isMissingStream = isVideoMissing || !audioData;
+  const isAudioMissing = !audioData && item.type !== DownloadType.Video;
+  const isMissingStream = isVideoMissing || isAudioMissing;
   if (isMissingStream) {
     await handleSingleStream({
       item,
@@ -46,14 +47,16 @@ export async function processVideoAudio({ item, isCancelled }: ProcessVideoAudio
   });
 
   const additionalAudioTracks = buildAdditionalAudioTracks(additionalAudioStreams);
-  const audioTracks = [
-    {
-      data: toOwnedArrayBuffer(required(audioData)),
-      label: item.primaryAudioLabel ?? "",
-      languageCode: primaryAudioLanguageCode ?? ""
-    },
-    ...additionalAudioTracks
-  ];
+  const audioTracks = audioData
+    ? [
+      {
+        data: toOwnedArrayBuffer(audioData),
+        label: item.primaryAudioLabel ?? "",
+        languageCode: primaryAudioLanguageCode ?? ""
+      },
+      ...additionalAudioTracks
+    ]
+    : [];
 
   const downloadFilename = resolveDownloadFilename({
     filenameOutput,

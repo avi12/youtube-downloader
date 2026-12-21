@@ -51,8 +51,10 @@ async function processItem(item: ProcessStreamData) {
   }
 
   try {
-    const isVideoAndAudio = type === DownloadType.VideoAndAudio;
-    if (isVideoAndAudio) {
+    // Video-only goes through the muxer too: its stream sits in an OPFS file, and remuxing
+    // puts it in the container the user picked
+    const isMuxed = type === DownloadType.VideoAndAudio || type === DownloadType.Video;
+    if (isMuxed) {
       await processVideoAudio({
         item,
         isCancelled
