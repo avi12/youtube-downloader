@@ -50,31 +50,32 @@ function buildFlacPictureBlock({ data, extension }: Thumbnail) {
   return block;
 }
 
+export const COVERLESS = {
+  filename: null,
+  inputArgs: [],
+  outputArgs: []
+};
+
 type PrepareCoverArtParams = Prettify<{
   thumbnailUrl: string | undefined;
   outputExtension: string;
 }>;
 export async function prepareCoverArt({ thumbnailUrl, outputExtension }: PrepareCoverArtParams) {
-  const withoutCover = {
-    filename: null,
-    inputArgs: [],
-    outputArgs: []
-  };
   const style = getCoverArtStyle(outputExtension);
   const isCoverless = !thumbnailUrl || style === CoverArtStyle.Unsupported;
   if (isCoverless) {
-    return withoutCover;
+    return COVERLESS;
   }
 
   const thumbnail = await fetchThumbnail(thumbnailUrl);
   if (!thumbnail) {
-    return withoutCover;
+    return COVERLESS;
   }
 
   if (style === CoverArtStyle.VorbisComment) {
     const pictureBlock = uint8ToBase64(buildFlacPictureBlock(thumbnail));
     return {
-      ...withoutCover,
+      ...COVERLESS,
       outputArgs: ["-metadata", `${FLAC_PICTURE_TAG}=${pictureBlock}`]
     };
   }
