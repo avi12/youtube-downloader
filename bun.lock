@@ -50,6 +50,7 @@
     "@ffmpeg/core@0.12.0": "patches/@ffmpeg__core@0.12.0.patch",
     "@ffmpeg/core@0.12.10": "patches/@ffmpeg__core.patch",
     "@davestewart/wxt-utils@0.6.0": "patches/@davestewart__wxt-utils@0.6.0.patch",
+    "@webext-core/messaging@4.0.0": "patches/@webext-core__messaging@4.0.0.patch",
   },
   "packages": {
     "@1natsu/wait-element": ["@1natsu/wait-element@4.2.0", "", { "dependencies": { "defu": "6.1.7", "many-keys-map": "3.0.3" } }, "sha512-Om0Q+WE9mNrpY4AwMTvkFiYHv8VM7TML3PvOqXy+w6kAjLjKhGYHYX+305+a6J8RVpds9s7IF2Z5aOPYwULFNw=="],

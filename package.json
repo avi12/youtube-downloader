@@ -72,6 +72,7 @@
   "packageManager": "bun@1.4.5",
   "patchedDependencies": {
     "@davestewart/wxt-utils@0.6.0": "patches/@davestewart__wxt-utils@0.6.0.patch",
+    "@webext-core/messaging@4.0.0": "patches/@webext-core__messaging@4.0.0.patch",
     "@ffmpeg/core@0.12.0": "patches/@ffmpeg__core@0.12.0.patch",
     "@ffmpeg/core@0.12.10": "patches/@ffmpeg__core.patch"
   },

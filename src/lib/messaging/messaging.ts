@@ -311,6 +311,16 @@ export interface ProtocolMap {
 export const { sendMessage, onMessage } =
   defineExtensionMessaging<ProtocolMap>();
 
+const MISSING_RECEIVER_ERRORS = [
+  "Receiving end does not exist",
+  "message port closed before a response was received"
+];
+
+function isMissingReceiverError(error: unknown) {
+  return error instanceof Error &&
+    MISSING_RECEIVER_ERRORS.some(message => error.message.includes(message));
+}
+
 export async function sendMessageToTab<TType extends keyof ProtocolMap>(
   { type, data, tabId }: { type: TType; data: GetDataType<ProtocolMap[TType]>; tabId: number }
 ) {
@@ -318,5 +328,11 @@ export async function sendMessageToTab<TType extends keyof ProtocolMap>(
     return undefined;
   }
 
-  return sendMessage(type, data, tabId);
+  return sendMessage(type, data, tabId).catch((error: unknown) => {
+    if (isMissingReceiverError(error)) {
+      return undefined;
+    }
+
+    throw error;
+  });
 }
