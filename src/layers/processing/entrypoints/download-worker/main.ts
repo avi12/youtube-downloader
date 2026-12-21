@@ -77,16 +77,26 @@ async function trySabrWithStallTimer({ request, tabId }: DownloadContext) {
   }
 }
 
-function isSabrIncomplete(sabrResult: SabrResult | null) {
-  const isAudioDataMissing = !sabrResult?.audioData?.byteLength && !sabrResult?.streamedToOffscreen;
-  return isAudioDataMissing || sabrResult?.isPartialVideo || sabrResult?.isPartialAudio;
+type IsSabrIncompleteParams = Prettify<{
+  type: DownloadType;
+  sabrResult: SabrResult | null;
+}>;
+function isSabrIncomplete({ type, sabrResult }: IsSabrIncompleteParams) {
+  const isStreamed = !!sabrResult?.streamedToOffscreen;
+  const isVideoOnly = type === DownloadType.Video;
+  const isAudioDataMissing = !isVideoOnly && !sabrResult?.audioData?.byteLength && !isStreamed;
+  const isVideoDataMissing = isVideoOnly && !sabrResult?.videoData?.byteLength;
+  return isAudioDataMissing || isVideoDataMissing || sabrResult?.isPartialVideo || sabrResult?.isPartialAudio;
 }
 
 type TryCdnFallbackParams = Prettify<DownloadContext & { sabrResult: SabrResult | null }>;
 async function tryCdnFallback({ request, tabId, sabrResult }: TryCdnFallbackParams) {
   const { videoId, type, resolvedVideoUrl, resolvedAudioUrl } = request;
   const isCdnUrlsPresent = !!(resolvedVideoUrl || resolvedAudioUrl);
-  const shouldUseCdn = isSabrIncomplete(sabrResult) && isCdnUrlsPresent;
+  const shouldUseCdn = isSabrIncomplete({
+    type,
+    sabrResult,
+  }) && isCdnUrlsPresent;
   if (!shouldUseCdn) {
     return null;
   }
@@ -202,7 +212,7 @@ async function runDownload({ request, tabId, enrichedMetadata }: RunDownloadPara
     }
 
     const result = cdnResult ?? sabrResult;
-    const isPartialUnrecovered = !cdnResult && isSabrStreamPartial;
+    const isPartialUnrecovered = !cdnResult && isSabrPartial;
     const isEmpty =
       !result?.videoData?.byteLength &&
       !result?.audioData?.byteLength &&

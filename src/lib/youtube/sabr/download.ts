@@ -11,9 +11,10 @@ type FetchVideoViaSabrStreamParams = Prettify<{
   poToken: string;
   signal?: AbortSignal;
   onChunk?: (chunk: Uint8Array) => void;
+  onBytesReceived?: (bytes: number) => void;
 }>;
 export async function fetchVideoViaSabrStream({
-  sabrConfig, videoFormat, fetchFunction, poToken, signal, onChunk
+  sabrConfig, videoFormat, fetchFunction, poToken, signal, onChunk, onBytesReceived
 }: FetchVideoViaSabrStreamParams) {
   const sabrStream = createSabrStream({
     sabrConfig,
@@ -29,7 +30,8 @@ export async function fetchVideoViaSabrStream({
     stream: videoStream,
     expectedBytes: parseInt(videoFormat.contentLength ?? "", 10),
     signal,
-    onChunk
+    onChunk,
+    onBytesReceived
   });
 }
 
@@ -40,9 +42,10 @@ type FetchAudioViaSabrStreamParams = Prettify<{
   poToken: string;
   signal?: AbortSignal;
   onChunk?: (chunk: Uint8Array) => void;
+  onBytesReceived?: (bytes: number) => void;
 }>;
 export async function fetchAudioViaSabrStream({
-  sabrConfig, audioFormat, fetchFunction, poToken, signal, onChunk
+  sabrConfig, audioFormat, fetchFunction, poToken, signal, onChunk, onBytesReceived
 }: FetchAudioViaSabrStreamParams) {
   const sabrStream = createSabrStream({
     sabrConfig,
@@ -58,6 +61,7 @@ export async function fetchAudioViaSabrStream({
     stream: audioStream,
     expectedBytes: parseInt(audioFormat.contentLength ?? "", 10),
     signal,
-    onChunk
+    onChunk,
+    onBytesReceived
   });
 }

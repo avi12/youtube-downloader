@@ -6,38 +6,48 @@ import { estimateBytesFromBitrate, estimateFormatBytes, parseContentLength } fro
 import { ProgressType } from "@/types";
 import type { AdaptiveFormatItem, Prettify } from "@/types";
 
+type EstimateAgainstAudioParams = Prettify<{
+  format: AdaptiveFormatItem;
+  audioFormat: AdaptiveFormatItem | null;
+}>;
+function estimateAgainstAudio({ format, audioFormat }: EstimateAgainstAudioParams) {
+  if (!audioFormat) {
+    return estimateBytesFromBitrate(format);
+  }
+
+  return estimateFormatBytes({
+    format,
+    referenceFormat: audioFormat
+  }) || estimateBytesFromBitrate(format);
+}
+
 type CreateProgressAccumulatorParams = Prettify<{
   videoId: string;
   tabId: number;
   captionCount: number;
-  isAudioOnly: boolean;
   videoFormat: AdaptiveFormatItem | null;
-  audioFormat: AdaptiveFormatItem;
+  audioFormat: AdaptiveFormatItem | null;
   additionalFormats: AdaptiveFormatItem[];
   onProgress?: () => void;
 }>;
 export function createProgressAccumulator({
-  videoId, tabId, captionCount, isAudioOnly, videoFormat, audioFormat, additionalFormats, onProgress
+  videoId, tabId, captionCount, videoFormat, audioFormat, additionalFormats, onProgress
 }: CreateProgressAccumulatorParams) {
-  const hasVideoStage = !isAudioOnly && !!videoFormat;
-  const audioExpectedBytes = parseContentLength(audioFormat) || estimateBytesFromBitrate(audioFormat);
-  const videoExpectedBytes = hasVideoStage
-    ? (parseContentLength(videoFormat) || estimateFormatBytes({
-      format: videoFormat,
-      referenceFormat: audioFormat
-    }) || estimateBytesFromBitrate(videoFormat))
+  const hasVideoStage = !!videoFormat;
+  const hasAudioStage = !!audioFormat;
+  const audioExpectedBytes = audioFormat
+    ? (parseContentLength(audioFormat) || estimateBytesFromBitrate(audioFormat))
     : 0;
-  const extraExpectedBytesArray = additionalFormats.map(format => {
-    const known = parseContentLength(format);
-    if (known > 0) {
-      return known;
-    }
-
-    return estimateFormatBytes({
-      format,
-      referenceFormat: audioFormat
-    }) || estimateBytesFromBitrate(format);
-  });
+  const videoExpectedBytes = videoFormat
+    ? (parseContentLength(videoFormat) || estimateAgainstAudio({
+      format: videoFormat,
+      audioFormat
+    }))
+    : 0;
+  const extraExpectedBytesArray = additionalFormats.map(format => parseContentLength(format) || estimateAgainstAudio({
+    format,
+    audioFormat
+  }));
   let videoReceivedBytes = 0;
   let audioReceivedBytes = 0;
   const extraReceivedBytesArray = additionalFormats.map(() => 0);
@@ -47,7 +57,7 @@ export function createProgressAccumulator({
       hasVideoStage,
       videoReceivedBytes,
       videoExpectedBytes,
-      hasAudioStage: true,
+      hasAudioStage,
       audioReceivedBytes,
       audioExpectedBytes,
       extraReceivedBytesArray,

@@ -38,8 +38,11 @@ type CollectReadableStreamParams = Prettify<{
   expectedBytes: number;
   signal?: AbortSignal;
   onChunk?: (chunk: Uint8Array) => void;
+  onBytesReceived?: (bytes: number) => void;
 }>;
-export async function collectReadableStream({ stream, expectedBytes, signal, onChunk }: CollectReadableStreamParams) {
+export async function collectReadableStream({
+  stream, expectedBytes, signal, onChunk, onBytesReceived
+}: CollectReadableStreamParams) {
   const reader = stream.getReader();
   const isAborted = signal?.aborted;
   if (isAborted) {
@@ -54,7 +57,8 @@ export async function collectReadableStream({ stream, expectedBytes, signal, onC
     const data = await readStreamToBuffer({
       reader,
       expectedBytes,
-      onChunk
+      onChunk,
+      onBytesReceived
     });
     return {
       data,

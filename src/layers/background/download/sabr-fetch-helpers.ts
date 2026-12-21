@@ -21,10 +21,10 @@ type DownloadAudioOnlyViaSabrParams = Prettify<{
   audioFormat: AdaptiveFormatItem;
   poToken: string;
   signal: AbortSignal;
-  onChunk?: (chunk: Uint8Array) => void;
+  onBytesReceived?: (bytes: number) => void;
 }>;
 export async function downloadAudioOnlyViaSabr(
-  { config, audioFormat, poToken, signal, onChunk }: DownloadAudioOnlyViaSabrParams
+  { config, audioFormat, poToken, signal, onBytesReceived }: DownloadAudioOnlyViaSabrParams
 ) {
   return fetchAudioViaSabrStream({
     sabrConfig: config,
@@ -32,7 +32,27 @@ export async function downloadAudioOnlyViaSabr(
     fetchFunction: makeFetch({ signal }),
     poToken,
     signal,
-    onChunk
+    onBytesReceived
+  });
+}
+
+type DownloadVideoOnlyViaSabrParams = Prettify<{
+  config: SabrConfig;
+  videoFormat: AdaptiveFormatItem;
+  poToken: string;
+  signal: AbortSignal;
+  onBytesReceived?: (bytes: number) => void;
+}>;
+export async function downloadVideoOnlyViaSabr(
+  { config, videoFormat, poToken, signal, onBytesReceived }: DownloadVideoOnlyViaSabrParams
+) {
+  return fetchVideoViaSabrStream({
+    sabrConfig: config,
+    videoFormat,
+    fetchFunction: makeFetch({ signal }),
+    poToken,
+    signal,
+    onBytesReceived
   });
 }
 
