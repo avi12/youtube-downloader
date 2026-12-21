@@ -63,13 +63,6 @@ export const isDownloadAnnouncement = createGuard(
   })
 );
 
-export const isDownloadBlobUrlPayload = createGuard(
-  videoIdPayloadSchema.extend({
-    blobUrl: z.string(),
-    filename: z.string()
-  })
-);
-
 export const isPageProgressPayload = createGuard(
   videoIdPayloadSchema.extend({
     progress: anyNumberSchema,

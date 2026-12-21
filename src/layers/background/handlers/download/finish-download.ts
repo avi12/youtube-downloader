@@ -9,16 +9,12 @@ import { clearIframeAutoRetry } from "@/layers/background/download/iframe-auto-r
 import { handleIframeFallback } from "@/layers/background/download/iframe-fallback";
 import { removeFromPopupList } from "@/layers/background/queue/popup-list";
 import { signalVideoComplete } from "@/layers/background/queue/sequential-queue";
-import { getTabIdsForVideo } from "@/layers/background/queue/tab-tracker";
 import { notifyWatchTabsOnComplete, trackDownloadCompleteOnce } from "@/layers/background/recent/recent-downloads";
 import type { NotifyWatchTabsParams } from "@/layers/background/recent/recent-downloads";
 import { isVideoCancelled } from "@/layers/background/handlers/pipeline-state";
 import { sendRemovedProgress } from "./progress-messages";
 import { MessageType, onMessage, sendMessage } from "@/lib/messaging/messaging";
-import { createLogger, LogScope } from "@/lib/utils/logger";
 import type { Prettify, VideoTabParams } from "@/types";
-
-const log = createLogger(LogScope.Background);
 
 type SavedFileParams = Prettify<NotifyWatchTabsParams & VideoTabParams>;
 
@@ -53,29 +49,6 @@ async function completeSavedDownload(params: SavedFileParams) {
 }
 
 export function registerFinishHandlers() {
-  onMessage(MessageType.DownloadBlobUrl, async ({ data }) => {
-    const { blobUrl, filename, videoId } = data;
-    const tabId = getTabIdsForVideo(videoId)[0] ?? -1;
-    try {
-      const downloadId = await browser.downloads.download({
-        url: blobUrl,
-        filename
-      });
-      await completeSavedDownload({
-        downloadId,
-        videoId,
-        filename,
-        tabId
-      });
-    } catch (error) {
-      log.warn("Blob URL download failed:", error);
-      await reportDownloadFailed({
-        videoId,
-        tabId
-      });
-    }
-  });
-
   onMessage(MessageType.RequestDirectUrlDownload, async ({ data }) => {
     const { videoId, tabId, request } = data;
     const downloadId = await tryDirectUrlDownload({ request });

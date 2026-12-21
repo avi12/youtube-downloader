@@ -58,7 +58,6 @@ export const downloadRequestSchema = z.looseObject({
   resolvedVideoUrl: tolerated(z.string().nullable()),
   resolvedAudioUrl: tolerated(z.string().nullable()),
   resolvedExtraAudioUrls: tolerated(z.array(z.string().nullable())),
-  progressiveUrl: tolerated(z.string().nullable()),
   originTabId: tolerated(z.number()),
   sourceUrl: tolerated(z.string())
 });
@@ -111,8 +110,7 @@ export const videoDataSchema = z.looseObject({
   captionTracks: z.array(captionTrackSchema),
   sourceCaptionLanguageCode: tolerated(z.string()),
   translationLanguages: z.array(translationLanguageSchema),
-  sabrConfig: sabrConfigSchema.nullable(),
-  progressiveUrl: z.string().nullable()
+  sabrConfig: sabrConfigSchema.nullable()
 });
 
 export type VideoData = Prettify<z.infer<typeof videoDataSchema>>;

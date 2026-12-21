@@ -5,7 +5,6 @@ import { MessageType, sendMessage } from "@/lib/messaging/messaging";
 import { isDownloadRequest } from "@/lib/youtube/schemas";
 import {
   isDownloadAnnouncement,
-  isDownloadBlobUrlPayload,
   isDownloadFailedPayload,
   isPageProgressPayload,
   isRequestJsonPayload,
@@ -61,14 +60,6 @@ export function registerDownloadProgressHandlers() {
     }
 
     uncancelStreamTransfer(data.videoId);
-  });
-
-  crossWorldMessenger.onMessage(CrossWorldMessage.DownloadBlobUrl, ({ data }) => {
-    if (!isDownloadBlobUrlPayload(data)) {
-      return;
-    }
-
-    sendMessage(MessageType.DownloadBlobUrl, data).catch(() => {});
   });
 
   crossWorldMessenger.onMessage(CrossWorldMessage.ReportPageProgress, ({ data }) => {
