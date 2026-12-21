@@ -54,22 +54,40 @@ async function notifyOnIdleIfNeeded({ data, tabIds }: NotifyOnIdleIfNeededParams
 
 // Resolves once the browser has saved the file (true) or given up on it (false), so whoever
 // reports a download as saved can check that it really landed on disk
+function readDownloadEnd(state: string | undefined) {
+  const isComplete = state === browser.downloads.State.COMPLETE;
+  const isEnded = isComplete || state === browser.downloads.State.INTERRUPTED;
+  return {
+    isComplete,
+    isEnded
+  };
+}
+
 function awaitDownloadEnd(downloadId: number) {
   return new Promise<boolean>(resolve => {
+    function settle(isComplete: boolean) {
+      browser.downloads.onChanged.removeListener(handleChanged);
+      resolve(isComplete);
+    }
+
     function handleChanged(delta: Browser.downloads.DownloadDelta) {
-      const state = delta.state?.current;
-      const isComplete = state === browser.downloads.State.COMPLETE;
-      const isEnded = isComplete || state === browser.downloads.State.INTERRUPTED;
+      const { isComplete, isEnded } = readDownloadEnd(delta.state?.current);
       const isOtherOrOngoing = delta.id !== downloadId || !isEnded;
       if (isOtherOrOngoing) {
         return;
       }
 
-      browser.downloads.onChanged.removeListener(handleChanged);
-      resolve(isComplete);
+      settle(isComplete);
     }
 
     browser.downloads.onChanged.addListener(handleChanged);
+    // A small file can finish before the listener is attached, and then no change event comes
+    browser.downloads.search({ id: downloadId }).then(([downloadItem]) => {
+      const { isComplete, isEnded } = readDownloadEnd(downloadItem?.state);
+      if (isEnded) {
+        settle(isComplete);
+      }
+    }).catch(() => {});
   });
 }
 
@@ -81,12 +99,9 @@ async function getSavedFilename({ downloadId, fallback }: {
   return downloadItem?.filename.split(/[/\\]/).pop() || fallback;
 }
 
+// Runs only once the file is saved; what it adds (tab updates, reveal, notification) must never
+// turn a saved file into a failed download
 async function notifyOnDownloadComplete({ downloadId, data }: DownloadIdDataParams) {
-  const isSaved = await awaitDownloadEnd(downloadId);
-  if (!isSaved) {
-    return false;
-  }
-
   const tabIds = data.recentContext?.videoId
     ? getTabIdsForVideo(data.recentContext.videoId)
     : [];
@@ -119,7 +134,6 @@ async function notifyOnDownloadComplete({ downloadId, data }: DownloadIdDataPara
   }
 
   await sendMessage(MessageType.RecentDownloadsChanged).catch(() => {});
-  return true;
 }
 
 type ScheduleRevokeBlobUrlParams = Prettify<{
@@ -188,12 +202,15 @@ export function registerRecentDownloadHandlers() {
       blobUrl: data.blobUrl
     });
     trackDownloadCompleteOnce(downloadId);
-    const isSaved = data.recentContext
-      ? await notifyOnDownloadComplete({
+    const isSaved = await awaitDownloadEnd(downloadId);
+    const shouldNotify = isSaved && !!data.recentContext;
+    if (shouldNotify) {
+      await notifyOnDownloadComplete({
         downloadId,
         data
-      })
-      : await awaitDownloadEnd(downloadId);
+      }).catch(() => {});
+    }
+
     return {
       downloadId,
       isSaved
