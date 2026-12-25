@@ -25,7 +25,6 @@
     "@wxt-dev/module-svelte",
     "ext-dev-server",
     "postcss-html",
-    "svelte-check",
-    "ws"
+    "svelte-check"
   ]
 }
