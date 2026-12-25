@@ -1,6 +1,6 @@
 {
   "name": "youtube-downloader",
-  "version": "2.9.3",
+  "version": "2.9.4",
   "description": "A browser extension for downloading video and audio from YouTube.",
   "license": "Apache-2.0",
   "author": "Avi <avi6106@gmail.com>",
